@@ -8,12 +8,12 @@ from threading import Lock
 
 import psycopg
 from fastapi import HTTPException
-from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from app.adapters.demo import MASTER, bars
 from app.adapters.provider import demo_mode
 from app.config import EVENT, RECEIVED, VERSION
+from app.db.target import target
 from app.models.bar import Bar
 from app.services.history import daily
 
@@ -22,12 +22,13 @@ SOURCE = "local synthetic fixture"
 
 @contextmanager
 def connection():
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         raise HTTPException(503, "Database unavailable")
     try:
         options = (
             {"sslmode": "verify-full"}
-            if getenv("APP_ENV", "development") != "development"
+            if target() == "supabase"
+            or getenv("APP_ENV", "development") != "development"
             else {}
         )
         with psycopg.connect(
@@ -38,8 +39,8 @@ def connection():
         ) as db:
             db.execute("set local statement_timeout='5s'")
             yield db
-    except psycopg.Error as exc:
-        raise HTTPException(503, "Database unavailable") from exc
+    except psycopg.Error:
+        raise HTTPException(503, "Database unavailable") from None
 
 
 def seed(db):
@@ -74,7 +75,7 @@ def seed(db):
 
 
 def snapshot():
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         return MASTER, bars
     with connection() as db:
         master = {}
@@ -111,7 +112,7 @@ def fingerprint(value):
 
 
 def record(isin, exchange, horizon, decision, payload):
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         key = (isin, exchange, horizon, EVENT, VERSION, decision)
         with lock:
             row = memory.setdefault(key, (len(memory) + 1, payload.copy(), RECEIVED))
@@ -137,7 +138,7 @@ def metrics(horizon):
     result = dict(
         sample_size=0, accuracy=None, abstained=True, reason="No evaluated outcomes"
     )
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         return result
     with connection() as db:
         rows = db.execute(
@@ -174,6 +175,7 @@ MIGRATIONS = [
     (None, "004_access.sql"),
     (None, "005_delivery.sql"),
     (None, "006_worker.sql"),
+    (None, "007_monitoring.sql"),
 ]
 
 
@@ -201,9 +203,45 @@ def verify(db):
     if not TABLES <= present:
         raise HTTPException(503, "Database migration incomplete")
 
+    indexes = {
+        r[0]
+        for r in db.execute("""select i.relname from pg_index x join pg_class i on i.oid=x.indexrelid
+        where i.relnamespace='marketprism'::regnamespace and x.indisvalid and x.indisready""")
+    }
+    if (
+        not {"worker_runs_latest", "replay_bars_source_time", "issued_by_model_horizon"}
+        <= indexes
+    ):
+        raise HTTPException(503, "Missing monitoring index")
+    protected = {
+        r[0]
+        for r in db.execute("""select c.relname from pg_trigger t join pg_class c on c.oid=t.tgrelid
+      where c.relnamespace='marketprism'::regnamespace and t.tgname='immutable' and t.tgenabled in ('O','A')
+      and t.tgfoid='marketprism.deny_change()'::regprocedure""")
+    }
+    if (
+        not {
+            "forecasts",
+            "forecast_outcomes",
+            "demo_predictions",
+            "demo_results",
+            "delivery_events",
+            "audit_events",
+        }
+        <= protected
+    ):
+        raise HTTPException(503, "Ledger protection unavailable")
+    isolated = {
+        r[0]
+        for r in db.execute("""select relname from pg_class where relnamespace='marketprism'::regnamespace
+        and relrowsecurity and relforcerowsecurity""")
+    }
+    if not {"watchlists", "notification_preferences", "delivery_events"} <= isolated:
+        raise HTTPException(503, "Row protection unavailable")
+
 
 def health():
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         return "in-memory"
     with connection() as db:
         verify(db)
@@ -211,17 +249,14 @@ def health():
 
 
 def local_demo():
-    host = conninfo_to_dict(getenv("DATABASE_URL", "")).get("host", "")
-    return getenv("APP_ENV", "development") == "development" and host in (
-        "127.0.0.1",
-        "localhost",
-        "::1",
-        "postgres",
-    )
+    try:
+        return getenv("APP_ENV", "development") == "development" and target() == "local"
+    except HTTPException:
+        return False
 
 
 def initialize():
-    if not getenv("DATABASE_URL"):
+    if target() == "memory":
         raise SystemExit("Set DATABASE_URL first")
     with connection() as db:
         db.execute("select pg_advisory_xact_lock(307133)")

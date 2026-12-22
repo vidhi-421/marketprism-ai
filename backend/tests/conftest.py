@@ -10,3 +10,5 @@ def isolate_replay(monkeypatch):
     monkeypatch.delenv("HOOK_USERS", raising=False)
     monkeypatch.setenv("MARKET_DATA_PROVIDER", "demo")
     monkeypatch.delenv("MARKET_DATA_API_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)

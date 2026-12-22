@@ -87,5 +87,7 @@ jobs:
           docker run -d --name prism-check -p 127.0.0.1:8000:8000 prism-ci
           trap 'docker logs prism-check; docker stop prism-check' EXIT
           curl --retry 30 --retry-all-errors --max-time 5 --retry-max-time 60 --retry-delay 1 -fsS http://127.0.0.1:8000/health
-          curl -fsS http://127.0.0.1:8000/ready
+          for path in health ready v1/monitor/database v1/monitor/automation v1/reliability/status; do
+            curl -fsS "http://127.0.0.1:8000/$path" | python -c 'import json,sys; assert json.load(sys.stdin)["data_status"]=="DEMO"'
+          done
           curl -fsS http://127.0.0.1:8000/v1/securities/INDEMO000001/forecast | python -c 'import json,sys; assert json.load(sys.stdin)["data_status"]=="DEMO"'

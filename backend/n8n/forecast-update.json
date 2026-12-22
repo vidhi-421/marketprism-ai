@@ -41,7 +41,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst event = 'forecast-update';\nconst received = new Date().toISOString();\nconst sourceTime = input.source_timestamp || input.timestamp || received;\nconst key = event + '/' + (input.event_id || sourceTime);\nreturn [{json:{event, title:'Forecast update', backend_path:'/v1/hooks/' + event, idempotency_key:key, source:'n8n local preview', source_timestamp:sourceTime, received_timestamp:received, data_status:'DEMO', sent:false, delivery_enabled:false, disclaimer:'Preview only. No market claim or delivery.'}}];"
+        "jsCode": "const input = $input.first().json;\nconst event = 'forecast-update';\nconst received = new Date().toISOString();\nconst sourceTime = input.source_timestamp || input.timestamp || received;\nconst key = event + '/' + (input.event_id || input.source_timestamp || input.timestamp || 'manual-preview');\nreturn [{json:{event, title:'Forecast update', backend_path:'/v1/hooks/' + event, idempotency_key:key, source:'n8n local preview', source_timestamp:sourceTime, received_timestamp:received, data_status:'DEMO', consent:false, sent:false, delivery_enabled:false, whatsapp_enabled:false, disclaimer:'Preview only. No market claim or delivery.'}}];"
       }
     }
   ],

@@ -4,6 +4,7 @@ services:
     environment:
       MARKET_DATA_PROVIDER:
       MARKET_DATA_API_KEY:
+      SUPABASE_URL:
       PRIVATE_USERS:
       HOOK_USERS:
       DATABASE_URL: ${DATABASE_URL:-}

@@ -3,6 +3,8 @@ import json
 import os
 import secrets
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -52,12 +54,70 @@ def test_database(monkeypatch):
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
         pytest.skip("Requires empty disposable PostgreSQL database")
+    monkeypatch.setenv("DATABASE_URL", url)
+    if not store.local_demo():
+        pytest.fail("Disposable local database required")
     with psycopg.connect(url) as db:
         assert db.execute("select to_regnamespace('marketprism')").fetchone()[0] is None
     monkeypatch.setenv("DATABASE_URL", url)
     store.initialize()
     store.initialize()
     assert store.health() == "connected"
+    with psycopg.connect(url) as db:
+        db.execute(Path(store.__file__).with_name("runtime_roles.sql").read_text())
+        assert db.execute("select count(*) from marketprism.migrations").fetchone()[
+            0
+        ] == len(store.MIGRATIONS)
+        assert (
+            db.execute("""select count(*) from pg_index i join pg_class c on c.oid=i.indrelid
+            where c.relnamespace='marketprism'::regnamespace and indisprimary and indisvalid""").fetchone()[
+                0
+            ]
+            == len(store.TABLES)
+        )
+        for role in ("marketprism_api", "marketprism_worker"):
+            assert db.execute(
+                "select rolcanlogin,rolsuper,rolbypassrls from pg_roles where rolname=%s",
+                (role,),
+            ).fetchone() == (False, False, False)
+            for table in ["demo_predictions", "demo_results"]:
+                assert not db.execute(
+                    "select has_table_privilege(%s,%s,'DELETE,UPDATE,TRUNCATE')",
+                    (role, "marketprism." + table),
+                ).fetchone()[0]
+        assert not db.execute(
+            "select has_table_privilege('marketprism_worker','marketprism.watchlists','SELECT')"
+        ).fetchone()[0]
+        assert not db.execute(
+            "select has_table_privilege('marketprism_api','marketprism.demo_results','INSERT')"
+        ).fetchone()[0]
+    connect = psycopg.connect
+    role = "marketprism_api"
+
+    @contextmanager
+    def restricted(*args, **kwargs):
+        with connect(*args, **kwargs) as session:
+            session.execute(
+                psycopg.sql.SQL("set local role {}").format(
+                    psycopg.sql.Identifier(role)
+                )
+            )
+            yield session
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(psycopg, "connect", restricted)
+        for path in [
+            "/health",
+            "/ready",
+            "/v1/monitor/database",
+            "/v1/monitor/automation",
+            "/v1/reliability/status",
+            root + "/forecast",
+        ]:
+            response = client.get(path)
+            assert (
+                response.status_code == 200 and response.json()["data_status"] == "DEMO"
+            )
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(
@@ -72,6 +132,12 @@ def test_database(monkeypatch):
     assert client.put(path + "/" + ISIN, headers=headers[0]).status_code == 200
     assert client.get(path, headers=headers[0]).json()["items"] == [ISIN]
     assert client.get(path, headers=headers[1]).json()["items"] == []
+    with restricted(url) as db:
+        db.execute("select set_config('marketprism.uid',%s,true)", (users[1],))
+        assert not db.execute("select * from marketprism.watchlists").fetchall()
+    with pytest.raises(psycopg.errors.InsufficientPrivilege), restricted(url) as db:
+        db.execute("select set_config('marketprism.uid',%s,true)", (users[1],))
+        db.execute("insert into marketprism.watchlists values(%s,%s)", (users[0], ISIN))
     hook = secrets.token_urlsafe(32)
     monkeypatch.setenv(
         "HOOK_USERS", json.dumps({users[0]: hashlib.sha256(hook.encode()).hexdigest()})
@@ -157,7 +223,10 @@ def test_database(monkeypatch):
     with patch(
         "socket.socket.connect", side_effect=AssertionError("External connection")
     ):
-        result = once()
+        role = "marketprism_worker"
+        with patch("psycopg.connect", restricted):
+            result = once()
+            assert once()["status"] in ("duplicate", "DEMO")
         assert result["forecasts_checked"] == 8 and result["bars"] == 134
         assert pipeline(Replay())["evaluated"] == 0
     assert client.get("/v1/monitor/automation").json()["status"] == "DEMO"
@@ -171,6 +240,17 @@ def test_database(monkeypatch):
         assert (
             db.execute("select count(*) from marketprism.demo_indicators").fetchone()[0]
             == 2
+        )
+        db.execute(
+            "update marketprism.worker_runs set finished_at=now()-interval '5 minutes'"
+        )
+    assert client.get("/v1/monitor/automation").json()["status"] == "stale"
+    with psycopg.connect(url) as db:
+        db.execute("drop index marketprism.worker_runs_latest")
+    assert client.get("/v1/monitor/database").status_code == 503
+    with psycopg.connect(url) as db:
+        db.execute(
+            "create index worker_runs_latest on marketprism.worker_runs(finished_at desc)"
         )
         db.execute("update marketprism.migrations set checksum='changed'")
     assert client.get("/ready").status_code == 503
