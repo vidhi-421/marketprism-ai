@@ -1,3 +1,6 @@
+import json
+import logging
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -19,6 +22,7 @@ app.include_router(hooks.router)
 
 @app.middleware("http")
 async def identify(request, call_next):
+    start = monotonic()
     request.state.id = str(uuid4())
     try:
         private.identify(request)
@@ -28,6 +32,18 @@ async def identify(request, call_next):
     except Exception:
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
+    logging.getLogger("uvicorn.error").info(
+        json.dumps(
+            dict(
+                request_id=request.state.id,
+                route=getattr(request.scope.get("route"), "path", "unknown"),
+                method=request.method,
+                status=response.status_code,
+                elapsed_ms=round(1000 * (monotonic() - start)),
+                data_status="DEMO",
+            )
+        )
+    )
     return response
 
 

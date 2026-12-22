@@ -1,6 +1,9 @@
+import json
+import re
 from datetime import datetime
 from os import getenv
 from urllib.parse import urlsplit
+from uuid import UUID
 
 EVENT = datetime.fromisoformat("2026-03-31T10:00:00Z")
 RECEIVED = EVENT.replace(second=1)
@@ -32,3 +35,28 @@ def allowed_origins():
 
 
 DISCLAIMER = "Illustrative demo only. No guaranteed returns. Not investment advice."
+
+
+def validate_environment():
+    if MAX_AGE < 0:
+        raise ValueError("MAX_AGE_SECONDS cannot be negative")
+    seen = set()
+    for key in ("PRIVATE_USERS", "HOOK_USERS"):
+        users = json.loads(getenv(key, "{}"))
+        if not isinstance(users, dict) or len(users) > 3:
+            raise ValueError("Invalid pilot configuration")
+        for uid, digest in users.items():
+            if (
+                str(UUID(uid)) != uid
+                or not re.fullmatch("[0-9a-f]{64}", digest)
+                or digest in seen
+            ):
+                raise ValueError("Invalid pilot account")
+            seen.add(digest)
+    if getenv("APP_ENV", "development") != "development" and (
+        not getenv("DATABASE_URL") or not json.loads(getenv("PRIVATE_USERS", "{}"))
+    ):
+        raise ValueError("Production requires database and private users")
+
+
+validate_environment()

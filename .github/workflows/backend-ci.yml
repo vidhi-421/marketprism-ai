@@ -33,7 +33,9 @@ jobs:
           ruff format --check .
           TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q
           docker build -t prism-ci .
-          uvicorn app.main:app &
-          trap 'kill $!' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          docker compose -f ../docker-compose.yml config --quiet
+          docker run -d --name prism-check -p 127.0.0.1:8000:8000 prism-ci
+          trap 'docker logs prism-check; docker stop prism-check' EXIT
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ready
+          curl -fsS http://127.0.0.1:8000/v1/securities/INDEMO000001/forecast | python -c 'import json,sys; assert json.load(sys.stdin)["data_status"]=="DEMO"'

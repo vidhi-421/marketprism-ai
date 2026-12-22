@@ -21,6 +21,8 @@ SOURCE = "local synthetic fixture"
 
 @contextmanager
 def connection():
+    if not getenv("DATABASE_URL"):
+        raise HTTPException(503, "Database unavailable")
     try:
         options = (
             {"sslmode": "verify-full"}
@@ -159,7 +161,7 @@ def metrics(horizon):
     )
 
 
-TABLES = set(
+TABLES = {"delivery_events", "migrations"} | set(
     "securities exchange_listings price_bars fundamentals evidence feature_snapshots forecasts forecast_outcomes watchlists notification_preferences automation_jobs audit_events demo_predictions demo_results".split()
 )
 
