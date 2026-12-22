@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 EVENT = datetime.fromisoformat("2026-03-31T10:00:00Z")
 RECEIVED = EVENT.replace(second=1)
 MAX_AGE = int(getenv("MAX_AGE_SECONDS", "60"))
-VERSION = "demo-persistence-v1"
+VERSION = "demo-persistence-v2"
 
 
 def allowed_origins():
@@ -29,3 +29,6 @@ def allowed_origins():
             raise ValueError("Invalid CORS origin")
         origins.append(origin)
     return origins
+
+
+DISCLAIMER = "Illustrative demo only. No guaranteed returns. Not investment advice."

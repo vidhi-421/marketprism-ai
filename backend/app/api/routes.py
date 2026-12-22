@@ -3,7 +3,7 @@ from os import getenv
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.adapters.demo import quality
-from app.config import EVENT, RECEIVED, VERSION
+from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
 from app.models.bar import Exchange, Interval
 from app.schemas import Forecast, Research
@@ -22,7 +22,7 @@ def reply(request, **fields):
         source_timestamp=EVENT,
         received_timestamp=RECEIVED,
         model_version=VERSION,
-        disclaimer="Illustrative demo only. No guaranteed returns. Not investment advice.",
+        disclaimer=DISCLAIMER,
         **fields,
     )
 
@@ -177,13 +177,35 @@ def report(
             store.record(security_id, exchange, horizon, exc.detail, {})
         raise
     values = Forecast.model_validate(baseline(bar)).model_dump(mode="json")
-    prediction_id = store.record(security_id, exchange, horizon, "issued", values)
+    data = dict(
+        isin=security_id,
+        exchange=exchange,
+        horizon=horizon,
+        source=store.SOURCE,
+        bar=bar.model_dump(mode="json"),
+    )
+    features = dict(close=bar.close, high=bar.high, low=bar.low)
+    ids = dict(
+        data_snapshot_id=store.fingerprint(data),
+        feature_snapshot_id=store.fingerprint(features),
+    )
+    payload = dict(
+        **values,
+        **ids,
+        data=data,
+        features=features,
+        disclaimer=DISCLAIMER,
+        data_status="DEMO",
+        generated_at=RECEIVED.isoformat(),
+    )
+    prediction_id = store.record(security_id, exchange, horizon, "issued", payload)
     return reply(
         request,
         security=lookup(security_id, snapshot[0]),
         exchange=exchange,
         horizon=horizon,
         prediction_id=prediction_id,
+        **ids,
         evidence=dict(interval=horizon, bar=bar),
         explanation=explain(values, locale),
         **values,

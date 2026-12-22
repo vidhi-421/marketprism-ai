@@ -66,6 +66,17 @@ def test_database(monkeypatch):
             "delete from marketprism.price_bars where timeframe='1D' and exchange='NSE' and event_time=(select min(event_time) from marketprism.price_bars)"
         )
     assert evaluate() == 1 and evaluate() == 0
+    with psycopg.connect(url) as db:
+        outcome = db.execute(
+            "select direction_correct,absolute_error,percentage_error,interval_hit from marketprism.demo_results"
+        ).fetchone()
+        assert outcome[:2] == (False, 2) and outcome[2] > 0 and outcome[3]
+        payload = db.execute(
+            "select payload from marketprism.demo_predictions"
+        ).fetchone()[0]
+        assert payload["disclaimer"] and payload[
+            "data_snapshot_id"
+        ] == store.fingerprint(payload["data"])
     with pytest.raises(psycopg.errors.RaiseException), psycopg.connect(url) as db:
         db.execute("delete from marketprism.demo_predictions")
     assert client.get(root + "/indicators").status_code == 503
@@ -83,3 +94,12 @@ def test_local_seeding(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/prism")
     monkeypatch.setenv("APP_ENV", "production")
     assert not store.local_demo()
+
+
+def test_snapshot_ids():
+    a = client.get(root + "/forecast").json()
+    b = client.get(root + "/forecast?exchange=BSE").json()
+    assert (
+        a["data_snapshot_id"] != b["data_snapshot_id"]
+        and a["feature_snapshot_id"] != b["feature_snapshot_id"]
+    )

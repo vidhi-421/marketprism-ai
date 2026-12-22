@@ -51,3 +51,5 @@ class Research(Forecast):
     evidence: Evidence
     explanation: str
     prediction_id: int | None
+    feature_snapshot_id: str
+    data_snapshot_id: str

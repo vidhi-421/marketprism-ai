@@ -1,8 +1,10 @@
+import json
 from contextlib import contextmanager
 from datetime import timedelta
 from hashlib import sha256
 from os import getenv
 from pathlib import Path
+from threading import Lock
 
 import psycopg
 from fastapi import HTTPException
@@ -97,9 +99,22 @@ def snapshot():
         return master, data
 
 
+memory = {}
+lock = Lock()
+
+
+def fingerprint(value):
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
 def record(isin, exchange, horizon, decision, payload):
     if not getenv("DATABASE_URL"):
-        return None
+        key = (isin, exchange, horizon, EVENT, VERSION, decision)
+        with lock:
+            row = memory.setdefault(key, (len(memory) + 1, payload.copy(), RECEIVED))
+            if row[1] != payload:
+                raise HTTPException(503, "Conflicting prediction")
+            return row[0]
     with connection() as db:
         key = (isin, exchange, horizon, EVENT, VERSION, decision)
         db.execute(
@@ -190,6 +205,7 @@ def initialize():
         for table, file in [
             ("securities", "schema.sql"),
             ("demo_predictions", "ledger.sql"),
+            (None, "003_outcomes.sql"),
         ]:
             sql = Path(__file__).with_name(file).read_text().strip()
             digest = sha256(sql.encode()).hexdigest()
@@ -200,9 +216,12 @@ def initialize():
                 if old[0] != digest:
                     raise RuntimeError("Migration checksum mismatch")
                 continue
-            if not db.execute(
-                "select to_regclass(%s)", ("marketprism." + table,)
-            ).fetchone()[0]:
+            if (
+                table is None
+                or not db.execute(
+                    "select to_regclass(%s)", ("marketprism." + table,)
+                ).fetchone()[0]
+            ):
                 db.execute(
                     sql.removeprefix("begin;")
                     .removesuffix("commit;")
