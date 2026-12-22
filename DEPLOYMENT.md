@@ -1,0 +1,1 @@
+Build with `docker build -t prism backend` and run `docker run --rm -p 127.0.0.1:8000:8000 prism`. Verify /ready locally. Keep private pending licensing, regulatory review, access controls, model validation and backup restore tests.
