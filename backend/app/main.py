@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.adapters.provider import configured, demo_mode
 from app.api import hooks, private
 from app.api.routes import reply, router
 from app.config import allowed_origins
@@ -25,6 +26,8 @@ async def identify(request, call_next):
     start = monotonic()
     request.state.id = str(uuid4())
     try:
+        if request.url.path != "/health":
+            configured()
         private.identify(request)
         response = await call_next(request)
     except HTTPException as exc:
@@ -40,7 +43,7 @@ async def identify(request, call_next):
                 method=request.method,
                 status=response.status_code,
                 elapsed_ms=round(1000 * (monotonic() - start)),
-                data_status="DEMO",
+                data_status="DEMO" if demo_mode() else "UNAVAILABLE",
             )
         )
     )

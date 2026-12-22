@@ -3,7 +3,21 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  verify:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install detect-secrets==1.5.0
+      - run: |
+          detect-secrets scan | python -c 'import json,sys; sys.exit(bool(json.load(sys.stdin)["results"]))'
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then exit 1; fi
+  tests:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -24,14 +38,50 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
-      - run: |
-          detect-secrets scan | python -c 'import json,sys; sys.exit(bool(json.load(sys.stdin)["results"]))'
-          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then exit 1; fi
       - working-directory: backend
         run: |
           ruff check .
           ruff format --check .
           TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q
+          node tests/workflows.mjs
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: prism_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d prism_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test
+        run: |
+          python -m app.db.store
+          python -m app.db.store
+          python -m app.workers.schedule --once
+          python -c 'from app.db.store import health; assert health()=="connected"'
+  docker:
+    runs-on: ubuntu-latest
+    needs: [tests, migrations, secrets]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - working-directory: backend
+        run: |
           docker build -t prism-ci .
           docker compose -f ../docker-compose.yml config --quiet
           docker run -d --name prism-check -p 127.0.0.1:8000:8000 prism-ci

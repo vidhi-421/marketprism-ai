@@ -2,6 +2,8 @@ services:
   backend:
     build: ./backend
     environment:
+      MARKET_DATA_PROVIDER:
+      MARKET_DATA_API_KEY:
       PRIVATE_USERS:
       HOOK_USERS:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -14,6 +16,20 @@ services:
       interval: 15s
       timeout: 10s
       retries: 5
+  worker:
+    profiles: [automation]
+    build: ./backend
+    command: ["python", "-m", "app.workers.schedule"]
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL:
+      APP_ENV: ${APP_ENV:-development}
+      MARKET_DATA_PROVIDER:
+      MAX_AGE_SECONDS: ${MAX_AGE_SECONDS:-60}
+    depends_on:
+      backend:
+        condition: service_healthy
   postgres:
     image: postgres:16
     profiles: [db]

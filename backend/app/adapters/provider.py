@@ -1,6 +1,8 @@
 from datetime import datetime
+from os import getenv
 from typing import Literal, Protocol
 
+from fastapi import HTTPException
 from pydantic import AwareDatetime, BaseModel, PositiveFloat
 
 from app.adapters.demo import MASTER, bars
@@ -112,3 +114,18 @@ class Replay:
 
     def actions(self, since):
         return []
+
+
+def demo_mode():
+    return getenv("MARKET_DATA_PROVIDER", "").strip().lower() in ("", "demo")
+
+
+def configured() -> Provider:
+    if demo_mode():
+        return Replay()
+    if not all(
+        getenv(name, "").strip() for name in ("MARKET_DATA_API_KEY", "DATABASE_URL")
+    ):
+        raise HTTPException(503, "Live provider configuration incomplete")
+    # No external implementation has been approved for this deployment.
+    raise HTTPException(503, "Provider and permissions not verified")

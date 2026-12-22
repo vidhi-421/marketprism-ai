@@ -1,0 +1,72 @@
+{
+  "name": "MarketPrism DEMO | Breaking news alert",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "executionTimeout": 30
+  },
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Trigger",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "manual",
+      "name": "Manual",
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "preview",
+      "position": [
+        260,
+        80
+      ],
+      "name": "Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst event = 'news-event';\nconst received = new Date().toISOString();\nconst sourceTime = input.source_timestamp || input.timestamp || received;\nconst key = event + '/' + (input.event_id || sourceTime);\nreturn [{json:{event, title:'Breaking news alert', backend_path:'/v1/hooks/' + event, idempotency_key:key, source:'n8n local preview', source_timestamp:sourceTime, received_timestamp:received, data_status:'DEMO', sent:false, delivery_enabled:false, disclaimer:'Preview only. No market claim or delivery.'}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

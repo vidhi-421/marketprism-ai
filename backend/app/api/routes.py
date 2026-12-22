@@ -3,6 +3,7 @@ from os import getenv
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.adapters.demo import quality
+from app.adapters.provider import demo_mode
 from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
 from app.models.bar import Exchange, Interval
@@ -15,15 +16,16 @@ router = APIRouter()
 
 
 def reply(request, **fields):
+    demo = demo_mode()
     return dict(
         request_id=request.state.id,
-        data_status="DEMO",
-        source_status="DEMO",
-        source="local synthetic fixture",
-        source_timestamp=EVENT,
-        received_timestamp=RECEIVED,
+        data_status="DEMO" if demo else "UNAVAILABLE",
+        source_status="DEMO" if demo else "UNAVAILABLE",
+        source=store.SOURCE if demo else "unverified provider",
+        source_timestamp=EVENT if demo else None,
+        received_timestamp=RECEIVED if demo else None,
         model_version=VERSION,
-        disclaimer=DISCLAIMER,
+        disclaimer=DISCLAIMER if demo else "No verified market data available.",
         **fields,
     )
 
@@ -170,7 +172,12 @@ def report(
     horizon: Horizon = "1D",
     locale: Locale = "english",
 ):
-    snapshot = store.snapshot()
+    return reply(
+        request, **publish(security_id, exchange, horizon, locale, store.snapshot())
+    )
+
+
+def publish(security_id, exchange, horizon, locale, snapshot):
     try:
         bar = verified(security_id, exchange, horizon, snapshot)
     except HTTPException as exc:
@@ -213,8 +220,7 @@ def report(
         generated_at=RECEIVED.isoformat(),
     )
     prediction_id = store.record(security_id, exchange, horizon, "issued", payload)
-    return reply(
-        request,
+    return dict(
         security=lookup(security_id, snapshot[0]),
         exchange=exchange,
         horizon=horizon,
@@ -235,4 +241,32 @@ def overview(request: Request):
         listing_count=sum(len(s["listings"]) for s in MASTER.values()),
         sectors=sorted({s["sector"] for s in MASTER.values()}),
         issue_count=len(issues((MASTER, data))),
+    )
+
+
+@router.get("/v1/monitor/database")
+def database_status(request: Request):
+    return reply(
+        request,
+        database=store.health(),
+        migrations="verified" if getenv("DATABASE_URL") else "not configured",
+    )
+
+
+@router.get("/v1/monitor/automation")
+def automation_status(request: Request):
+    if not getenv("DATABASE_URL"):
+        return reply(request, status="disabled", delivery_enabled=False)
+    with store.connection() as db:
+        row = db.execute(
+            "select finished_at,summary,finished_at<now()-interval '3 minutes' from marketprism.worker_runs order by finished_at desc limit 1"
+        ).fetchone()
+    if not row:
+        return reply(request, status="not_started", delivery_enabled=False)
+    return reply(
+        request,
+        status="stale" if row[2] else row[1]["status"],
+        last_run=row[0],
+        summary=row[1],
+        delivery_enabled=False,
     )

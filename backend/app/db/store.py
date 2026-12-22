@@ -12,6 +12,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from app.adapters.demo import MASTER, bars
+from app.adapters.provider import demo_mode
 from app.config import EVENT, RECEIVED, VERSION
 from app.models.bar import Bar
 from app.services.history import daily
@@ -161,12 +162,36 @@ def metrics(horizon):
     )
 
 
-TABLES = {"delivery_events", "migrations"} | set(
+TABLES = {"delivery_events", "migrations", "worker_runs", "demo_indicators"} | set(
     "securities exchange_listings price_bars fundamentals evidence feature_snapshots forecasts forecast_outcomes watchlists notification_preferences automation_jobs audit_events demo_predictions demo_results".split()
 )
 
 
+MIGRATIONS = [
+    ("securities", "schema.sql"),
+    ("demo_predictions", "ledger.sql"),
+    (None, "003_outcomes.sql"),
+    (None, "004_access.sql"),
+    (None, "005_delivery.sql"),
+    (None, "006_worker.sql"),
+]
+
+
 def verify(db):
+    expected = {
+        file: sha256(
+            Path(__file__).with_name(file).read_text().strip().encode()
+        ).hexdigest()
+        for _, file in MIGRATIONS
+    }
+    if (
+        dict(
+            db.execute("select version,checksum from marketprism.migrations").fetchall()
+        )
+        != expected
+    ):
+        raise HTTPException(503, "Migration drift")
+
     present = {
         r[0]
         for r in db.execute(
@@ -204,13 +229,7 @@ def initialize():
         db.execute(
             "create table if not exists marketprism.migrations(version text primary key,checksum text not null,applied_at timestamptz default now())"
         )
-        for table, file in [
-            ("securities", "schema.sql"),
-            ("demo_predictions", "ledger.sql"),
-            (None, "003_outcomes.sql"),
-            (None, "004_access.sql"),
-            (None, "005_delivery.sql"),
-        ]:
+        for table, file in MIGRATIONS:
             sql = Path(__file__).with_name(file).read_text().strip()
             digest = sha256(sql.encode()).hexdigest()
             old = db.execute(
@@ -236,7 +255,7 @@ def initialize():
                 (file, digest),
             )
         verify(db)
-        if local_demo():
+        if demo_mode() and local_demo():
             seed(db)
 
 

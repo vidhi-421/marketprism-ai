@@ -28,3 +28,25 @@ GET /v1/private/watchlist lists own items. PUT or DELETE /v1/private/watchlist/{
 
 ## Backup and recovery
 Before migration, use a restricted backup service with access to every row. Supply credentials through a protected PostgreSQL service file. Run `pg_dump -Fc --schema=marketprism --file=prism.dump service=backup` outside the repository. Encrypt backups, restrict access and test restoration into an empty isolated database using `pg_restore --exit-on-error --no-owner --dbname=service=restore prism.dump`. Review grants and compare migration checksums, ledger counts and outcomes before switching traffic. Never restore over the active database.
+
+## Worker operations
+Keep APP_ENV set to development for local replay. Set the database connection in the process environment or Compose configuration. The single-pass worker requires the same local database as the API. Rebuild both images and run the migration command after each upgrade before starting the worker. For local Python scheduling omit --once. Run a single scheduler under supervision. One PostgreSQL advisory lock prevents overlap, and one completed slot per UTC minute prevents duplicates. Provider reads retry transient failures three times after 0.25, 0.5 and 1 second. A 50-second child process timeout bounds scheduled runs. Failures log exception categories without payloads. Database outages and hard timeouts can only be logged to stderr. The next minute retries with idempotent keys.
+
+Grant the API read access to migrations and worker_runs. The worker needs the documented forecast and evaluation privileges plus SELECT and INSERT on price_bars, demo_indicators and worker_runs. Keep the migration owner separate. Monitor /health for liveness, /ready for replay and migration integrity, /v1/reliability/status for candle problems, /v1/monitor/database for storage mode, and /v1/monitor/automation for the last completed slot. Alert on HTTP 503, ABSTAINED, UNAVAILABLE or stale (over three minutes). Worker timestamps use wall time. Source fields refer to the frozen replay.
+
+## Daily backup schedule
+Schedule a single daily job at 02:00 UTC on the database maintenance host using a restricted service file and an encrypted backup volume outside Git. Use the following shell script with a scheduler such as cron (0 2 * * *). Protect the volume and service file with owner-only permissions.
+
+```sh
+set -eu
+umask 077
+dest="/encrypted/backups/prism-$(date -u +%Y%m%d).dump"
+pg_dump --format=custom --schema=marketprism --file="$dest.partial" service=backup
+pg_restore --list "$dest.partial" >/dev/null
+mv "$dest.partial" "$dest"
+```
+
+Alert on failure or missing daily files. Retain 30 daily encrypted copies plus weekly off-host copies according to the pilot retention policy. Each month restore to a disposable database and verify ledger counts, migration checksums and role isolation. No backup host or scheduler has been provisioned.
+
+## n8n previews
+Import the six files individually into a private test workspace and keep them inactive. The morning and evening schedules are 09:00 and 16:00 Asia/Kolkata on weekdays, without holiday filtering. Other workflows accept subworkflow events. Each also supports manual preview. Pass an event_id and source_timestamp for stable preview keys. The output names a backend hook but makes no HTTP request. It is not a price, news or WhatsApp feed. A real connector would require separate authorization, a stable UUID, token scope, opt-in, approved templates and a reviewed spend policy.

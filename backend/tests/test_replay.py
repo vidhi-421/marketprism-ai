@@ -149,6 +149,32 @@ def test_database(monkeypatch):
         and metrics["accuracy"] is None
     )
 
+    from unittest.mock import patch
+
+    from app.adapters.provider import Replay
+    from app.workers.schedule import once, pipeline
+
+    with patch(
+        "socket.socket.connect", side_effect=AssertionError("External connection")
+    ):
+        result = once()
+        assert result["forecasts_checked"] == 8 and result["bars"] == 134
+        assert pipeline(Replay())["evaluated"] == 0
+    assert client.get("/v1/monitor/automation").json()["status"] == "DEMO"
+    with psycopg.connect(url) as db:
+        assert (
+            db.execute("select count(*) from marketprism.demo_predictions").fetchone()[
+                0
+            ]
+            == 8
+        )
+        assert (
+            db.execute("select count(*) from marketprism.demo_indicators").fetchone()[0]
+            == 2
+        )
+        db.execute("update marketprism.migrations set checksum='changed'")
+    assert client.get("/ready").status_code == 503
+
 
 def test_local_seeding(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://db.example.org/prism")
