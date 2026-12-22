@@ -34,9 +34,10 @@ def health(request: Request):
 
 @router.get("/ready")
 def ready(request: Request):
+    database = store.health()
     if issues():
         raise HTTPException(503, "Incomplete demo fixtures")
-    return reply(request, status="ready")
+    return reply(request, status="ready", database=database)
 
 
 def lookup(security_id, master=None):

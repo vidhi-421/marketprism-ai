@@ -1,10 +1,12 @@
 from contextlib import contextmanager
 from datetime import timedelta
+from hashlib import sha256
 from os import getenv
 from pathlib import Path
 
 import psycopg
 from fastapi import HTTPException
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.types.json import Jsonb
 
 from app.adapters.demo import MASTER, bars
@@ -142,20 +144,77 @@ def metrics(horizon):
     )
 
 
+TABLES = set(
+    "securities exchange_listings price_bars fundamentals evidence feature_snapshots forecasts forecast_outcomes watchlists notification_preferences automation_jobs audit_events demo_predictions demo_results".split()
+)
+
+
+def verify(db):
+    present = {
+        r[0]
+        for r in db.execute(
+            "select tablename from pg_tables where schemaname='marketprism'"
+        )
+    }
+    if not TABLES <= present:
+        raise HTTPException(503, "Database migration incomplete")
+
+
+def health():
+    if not getenv("DATABASE_URL"):
+        return "in-memory"
+    with connection() as db:
+        verify(db)
+    return "connected"
+
+
+def local_demo():
+    host = conninfo_to_dict(getenv("DATABASE_URL", "")).get("host", "")
+    return getenv("APP_ENV", "development") == "development" and host in (
+        "127.0.0.1",
+        "localhost",
+        "::1",
+        "postgres",
+    )
+
+
 def initialize():
     if not getenv("DATABASE_URL"):
         raise SystemExit("Set DATABASE_URL first")
     with connection() as db:
+        db.execute("select pg_advisory_xact_lock(307133)")
+        db.execute("create schema if not exists marketprism")
+        db.execute(
+            "create table if not exists marketprism.migrations(version text primary key,checksum text not null,applied_at timestamptz default now())"
+        )
         for table, file in [
             ("securities", "schema.sql"),
             ("demo_predictions", "ledger.sql"),
         ]:
+            sql = Path(__file__).with_name(file).read_text().strip()
+            digest = sha256(sql.encode()).hexdigest()
+            old = db.execute(
+                "select checksum from marketprism.migrations where version=%s", (file,)
+            ).fetchone()
+            if old:
+                if old[0] != digest:
+                    raise RuntimeError("Migration checksum mismatch")
+                continue
             if not db.execute(
                 "select to_regclass(%s)", ("marketprism." + table,)
             ).fetchone()[0]:
-                sql = Path(__file__).with_name(file).read_text().strip()
-                db.execute(sql.removeprefix("begin;").removesuffix("commit;"))
-        seed(db)
+                db.execute(
+                    sql.removeprefix("begin;")
+                    .removesuffix("commit;")
+                    .replace("create schema marketprism;", "")
+                )
+            db.execute(
+                "insert into marketprism.migrations(version,checksum) values(%s,%s)",
+                (file, digest),
+            )
+        verify(db)
+        if local_demo():
+            seed(db)
 
 
 if __name__ == "__main__":

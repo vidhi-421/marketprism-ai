@@ -53,6 +53,7 @@ def test_database(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
     store.initialize()
     store.initialize()
+    assert store.health() == "connected"
     assert client.get("/ready").status_code == 200
     assert client.get(root + "/indicators").status_code == 200
     pid = client.get(root + "/forecast").json()["prediction_id"]
@@ -74,3 +75,11 @@ def test_database(monkeypatch):
         and metrics["interval_coverage"] == 1
         and metrics["accuracy"] is None
     )
+
+
+def test_local_seeding(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://db.example.org/prism")
+    assert not store.local_demo()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/prism")
+    monkeypatch.setenv("APP_ENV", "production")
+    assert not store.local_demo()
