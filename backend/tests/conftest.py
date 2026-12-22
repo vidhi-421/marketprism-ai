@@ -7,3 +7,4 @@ def isolate_replay(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("PRIVATE_USERS", raising=False)
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("HOOK_USERS", raising=False)

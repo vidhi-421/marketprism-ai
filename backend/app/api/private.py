@@ -18,8 +18,8 @@ counts = {}
 lock = Lock()
 
 
-def authenticate(header):
-    users = json.loads(getenv("PRIVATE_USERS", "{}"))
+def authenticate(header, setting="PRIVATE_USERS"):
+    users = json.loads(getenv(setting, "{}"))
     if not users or len(users) > 3:
         raise HTTPException(503, "Private access not configured")
     scheme, _, token = header.partition(" ")
@@ -42,6 +42,12 @@ def throttle(uid, limit=60):
 
 def identify(request):
     path = request.url.path
+    if path.startswith("/v1/hooks/"):
+        request.state.uid = authenticate(
+            request.headers.get("authorization", ""), "HOOK_USERS"
+        )
+        throttle("hook:" + request.state.uid, 10)
+        return
     if path in ("/health", "/ready"):
         return
     if not (

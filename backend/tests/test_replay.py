@@ -72,6 +72,49 @@ def test_database(monkeypatch):
     assert client.put(path + "/" + ISIN, headers=headers[0]).status_code == 200
     assert client.get(path, headers=headers[0]).json()["items"] == [ISIN]
     assert client.get(path, headers=headers[1]).json()["items"] == []
+    hook = secrets.token_urlsafe(32)
+    monkeypatch.setenv(
+        "HOOK_USERS", json.dumps({users[0]: hashlib.sha256(hook.encode()).hexdigest()})
+    )
+    auth = {"Authorization": "Bearer " + hook}
+    pref = "/v1/private/notifications"
+    route = "/v1/hooks/news-event"
+    assert (
+        client.post(
+            route, headers=headers[0], json={"event_id": str(uuid.uuid4())}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            route, headers=auth, json={"event_id": str(uuid.uuid4())}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(pref, headers=headers[0], json={"consent": True}).status_code == 200
+    )
+    for kind in [
+        "morning-market-summary",
+        "evening-market-summary",
+        "watchlist-event",
+        "forecast-update",
+        "news-event",
+        "prediction-evaluation-completed",
+    ]:
+        payload = {"event_id": str(uuid.uuid4())}
+        result = client.post("/v1/hooks/" + kind, headers=auth, json=payload).json()
+        assert result["status"] == "dry_run" and not result["sent"]
+    assert (
+        client.post(route, headers=auth, json=payload).json()["status"] == "duplicate"
+    )
+    client.put(pref, headers=headers[0], json={"consent": False})
+    assert (
+        client.post(
+            route, headers=auth, json={"event_id": str(uuid.uuid4())}
+        ).status_code
+        == 403
+    )
     monkeypatch.delenv("PRIVATE_USERS")
     assert client.get("/ready").status_code == 200
     assert client.get(root + "/indicators").status_code == 200
@@ -134,3 +177,7 @@ def test_limits():
     with pytest.raises(HTTPException) as exc:
         throttle(uid, 1)
     assert exc.value.status_code == 429
+
+
+def test_hooks_disabled():
+    assert client.post("/v1/hooks/news-event").status_code == 503
