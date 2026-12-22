@@ -206,6 +206,7 @@ def initialize():
             ("securities", "schema.sql"),
             ("demo_predictions", "ledger.sql"),
             (None, "003_outcomes.sql"),
+            (None, "004_access.sql"),
         ]:
             sql = Path(__file__).with_name(file).read_text().strip()
             digest = sha256(sql.encode()).hexdigest()

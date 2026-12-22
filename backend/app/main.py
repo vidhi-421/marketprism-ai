@@ -7,18 +7,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.api import private
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
 app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
+app.include_router(private.router)
 
 
 @app.middleware("http")
 async def identify(request, call_next):
     request.state.id = str(uuid4())
     try:
+        private.identify(request)
         response = await call_next(request)
+    except HTTPException as exc:
+        response = await error(request, exc)
     except Exception:
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
@@ -49,6 +54,7 @@ async def error(request, exc):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
-    allow_methods=["GET"],
+    allow_methods=["GET", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
     expose_headers=["X-Request-ID"],
 )

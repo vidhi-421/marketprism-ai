@@ -1,4 +1,8 @@
+import hashlib
+import json
 import os
+import secrets
+import uuid
 
 import psycopg
 import pytest
@@ -54,6 +58,21 @@ def test_database(monkeypatch):
     store.initialize()
     store.initialize()
     assert store.health() == "connected"
+    users = [str(uuid.uuid4()) for _ in range(2)]
+    tokens = [secrets.token_urlsafe(32) for _ in users]
+    monkeypatch.setenv(
+        "PRIVATE_USERS",
+        json.dumps(
+            {u: hashlib.sha256(t.encode()).hexdigest() for u, t in zip(users, tokens)}
+        ),
+    )
+    headers = [{"Authorization": "Bearer " + t} for t in tokens]
+    path = "/v1/private/watchlist"
+    assert client.get(root).status_code == 401
+    assert client.put(path + "/" + ISIN, headers=headers[0]).status_code == 200
+    assert client.get(path, headers=headers[0]).json()["items"] == [ISIN]
+    assert client.get(path, headers=headers[1]).json()["items"] == []
+    monkeypatch.delenv("PRIVATE_USERS")
     assert client.get("/ready").status_code == 200
     assert client.get(root + "/indicators").status_code == 200
     pid = client.get(root + "/forecast").json()["prediction_id"]
@@ -103,3 +122,15 @@ def test_snapshot_ids():
         a["data_snapshot_id"] != b["data_snapshot_id"]
         and a["feature_snapshot_id"] != b["feature_snapshot_id"]
     )
+
+
+def test_limits():
+    from fastapi import HTTPException
+
+    from app.api.private import throttle
+
+    uid = str(uuid.uuid4())
+    throttle(uid, 1)
+    with pytest.raises(HTTPException) as exc:
+        throttle(uid, 1)
+    assert exc.value.status_code == 429
