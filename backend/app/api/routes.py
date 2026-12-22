@@ -1,8 +1,13 @@
-from fastapi import APIRouter, HTTPException, Request
+from os import getenv
 
-from app.adapters.demo import MASTER, bars, quality
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from app.adapters.demo import quality
 from app.config import EVENT, RECEIVED, VERSION
+from app.db import store
 from app.models.bar import Exchange, Interval
+from app.schemas import Forecast, Research
+from app.services.history import daily, indicators
 from app.services.research import Horizon, Locale, baseline, explain
 
 router = APIRouter()
@@ -34,7 +39,8 @@ def ready(request: Request):
     return reply(request, status="ready")
 
 
-def lookup(security_id):
+def lookup(security_id, master=None):
+    MASTER = master if master is not None else store.snapshot()[0]
     if security_id not in MASTER:
         raise HTTPException(404, "Unknown ISIN")
     return MASTER[security_id]
@@ -44,6 +50,7 @@ def lookup(security_id):
 def securities(
     request: Request, sector: str | None = None, exchange: Exchange | None = None
 ):
+    MASTER, _ = store.snapshot()
     return reply(
         request,
         securities=[
@@ -60,8 +67,9 @@ def security(request: Request, security_id: str):
     return reply(request, security=lookup(security_id))
 
 
-def verified(security_id, exchange, interval):
-    lookup(security_id)
+def verified(security_id, exchange, interval, snapshot):
+    master, bars = snapshot
+    lookup(security_id, master)
     bar = bars.get((security_id, exchange, interval, EVENT))
     state = quality(bar)
     if state != "ok":
@@ -75,6 +83,7 @@ def candles(
     security_id: str,
     interval: Interval = "1D",
     exchange: Exchange = "NSE",
+    limit: int = Query(1, ge=1, le=60),
 ):
     return reply(
         request,
@@ -82,12 +91,14 @@ def candles(
         exchange=exchange,
         interval=interval,
         adjusted=False,
-        candles=[verified(security_id, exchange, interval)],
+        candles=history(security_id, exchange, interval, limit),
     )
 
 
-def issues():
+def issues(snapshot=None):
     from typing import get_args
+
+    MASTER, bars = snapshot or store.snapshot()
 
     return [
         {"isin": isin, "exchange": venue, "interval": period, "reason": reason}
@@ -112,18 +123,44 @@ def reliability(request: Request):
 
 
 @router.get("/v1/accuracy")
-def accuracy(request: Request):
+def accuracy(request: Request, horizon: Horizon = "1D"):
+    return reply(request, horizon=horizon, **store.metrics(horizon))
+
+
+def history(isin, exchange, period, limit):
+    snapshot = store.snapshot()
+    last = verified(isin, exchange, period, snapshot)
+    if period != "1D" or limit == 1:
+        return [last]
+    rows = daily(last)[-limit:]
+    if getenv("DATABASE_URL"):
+        _, data = snapshot
+        actual = [data.get((isin, exchange, period, b.timestamp)) for b in rows]
+        if actual != rows:
+            raise HTTPException(503, "Incomplete or conflicting history")
+        return actual
+    return rows
+
+
+@router.get("/v1/securities/{security_id}/indicators")
+def technical(request: Request, security_id: str, exchange: Exchange = "NSE"):
+    rows = history(security_id, exchange, "1D", 60)
+    try:
+        values = indicators(rows)
+    except ValueError as exc:
+        raise HTTPException(503, str(exc))
     return reply(
         request,
-        abstained=True,
-        reason="No evaluated outcomes",
-        sample_size=0,
-        accuracy=None,
+        isin=security_id,
+        exchange=exchange,
+        interval="1D",
+        sample_size=len(rows),
+        indicators=values,
     )
 
 
-@router.get("/v1/securities/{security_id}/research")
-@router.get("/v1/securities/{security_id}/forecast")
+@router.get("/v1/securities/{security_id}/research", response_model=Research)
+@router.get("/v1/securities/{security_id}/forecast", response_model=Research)
 def report(
     request: Request,
     security_id: str,
@@ -131,14 +168,34 @@ def report(
     horizon: Horizon = "1D",
     locale: Locale = "english",
 ):
-    bar = verified(security_id, exchange, horizon)
-    values = baseline(bar)
+    snapshot = store.snapshot()
+    try:
+        bar = verified(security_id, exchange, horizon, snapshot)
+    except HTTPException as exc:
+        if exc.detail in ("missing", "future", "stale"):
+            store.record(security_id, exchange, horizon, exc.detail, {})
+        raise
+    values = Forecast.model_validate(baseline(bar)).model_dump(mode="json")
+    prediction_id = store.record(security_id, exchange, horizon, "issued", values)
     return reply(
         request,
-        security=lookup(security_id),
+        security=lookup(security_id, snapshot[0]),
         exchange=exchange,
         horizon=horizon,
+        prediction_id=prediction_id,
         evidence=dict(interval=horizon, bar=bar),
         explanation=explain(values, locale),
         **values,
+    )
+
+
+@router.get("/v1/market/overview")
+def overview(request: Request):
+    MASTER, data = store.snapshot()
+    return reply(
+        request,
+        security_count=len(MASTER),
+        listing_count=sum(len(s["listings"]) for s in MASTER.values()),
+        sectors=sorted({s["sector"] for s in MASTER.values()}),
+        issue_count=len(issues((MASTER, data))),
     )

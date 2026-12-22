@@ -3,12 +3,14 @@ from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.api.routes import reply, router
+from app.config import allowed_origins
 
-app = FastAPI(openapi_url=None, redirect_slashes=False)
+app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
 
 
@@ -38,3 +40,11 @@ async def error(request, exc):
         ),
         status_code=status,
     )
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins(),
+    allow_methods=["GET"],
+    expose_headers=["X-Request-ID"],
+)

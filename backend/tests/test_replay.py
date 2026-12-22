@@ -1,0 +1,76 @@
+import os
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.adapters.demo import ISIN
+from app.config import allowed_origins
+from app.db import store
+from app.main import app
+from app.workers.evaluate import evaluate
+
+client = TestClient(app)
+root = "/v1/securities/" + ISIN
+
+
+def test_origins(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    assert allowed_origins() == []
+    for invalid in ["*", "http://example.org", "https://example.org/path"]:
+        monkeypatch.setenv("CORS_ORIGINS", invalid)
+        with pytest.raises(ValueError):
+            allowed_origins()
+
+
+def test_history():
+    rows = client.get(root + "/candles?limit=60").json()["candles"]
+    assert len({r["timestamp"] for r in rows}) == 60
+    assert all(r["volume"] > 0 for r in rows)
+    out = client.get(root + "/indicators").json()
+    assert out["data_status"] == "DEMO"
+    values = out["indicators"]
+    assert values["sma20"] == sum(r["close"] for r in rows[-20:]) / 20
+    assert 0 <= values["rsi14_simple"] <= 100
+    assert client.get(root + "/candles?limit=61").status_code == 422
+    assert client.get("/v1/market/overview").json()["listing_count"] == 2
+
+
+def test_unavailable(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://127.0.0.1:1/unavailable")
+    response = client.get("/ready")
+    assert response.status_code == 503 and response.json()["abstained"]
+    assert client.get("/health").status_code == 200
+
+
+def test_database(monkeypatch):
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Requires empty disposable PostgreSQL database")
+    with psycopg.connect(url) as db:
+        assert db.execute("select to_regnamespace('marketprism')").fetchone()[0] is None
+    monkeypatch.setenv("DATABASE_URL", url)
+    store.initialize()
+    store.initialize()
+    assert client.get("/ready").status_code == 200
+    assert client.get(root + "/indicators").status_code == 200
+    pid = client.get(root + "/forecast").json()["prediction_id"]
+    assert pid and client.get(root + "/research").json()["prediction_id"] == pid
+    with psycopg.connect(url) as db:
+        db.execute(
+            "insert into marketprism.price_bars select isin,exchange,horizon,source_timestamp+interval '24 hours','local synthetic fixture',received_timestamp+interval '24 hours',false,100,103,99,102,50 from marketprism.demo_predictions"
+        )
+        db.execute(
+            "delete from marketprism.price_bars where timeframe='1D' and exchange='NSE' and event_time=(select min(event_time) from marketprism.price_bars)"
+        )
+    assert evaluate() == 1 and evaluate() == 0
+    with pytest.raises(psycopg.errors.RaiseException), psycopg.connect(url) as db:
+        db.execute("delete from marketprism.demo_predictions")
+    assert client.get(root + "/indicators").status_code == 503
+    metrics = client.get("/v1/accuracy").json()
+    assert (
+        metrics["mae"] == 2
+        and metrics["interval_coverage"] == 1
+        and metrics["accuracy"] is None
+    )

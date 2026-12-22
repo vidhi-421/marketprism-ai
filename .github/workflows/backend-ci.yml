@@ -5,6 +5,16 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: prism_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d prism_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,6 +31,9 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
-          pytest -q
+          TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q
+          docker build -t prism-ci .
           uvicorn app.main:app &
+          trap 'kill $!' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ready
