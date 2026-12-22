@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app.adapters.demo import MASTER, bars, quality
 from app.config import EVENT, RECEIVED, VERSION
 from app.models.bar import Exchange, Interval
+from app.services.research import Horizon, Locale, baseline, explain
 
 router = APIRouter()
 
@@ -28,6 +29,8 @@ def health(request: Request):
 
 @router.get("/ready")
 def ready(request: Request):
+    if issues():
+        raise HTTPException(503, "Incomplete demo fixtures")
     return reply(request, status="ready")
 
 
@@ -80,4 +83,62 @@ def candles(
         interval=interval,
         adjusted=False,
         candles=[verified(security_id, exchange, interval)],
+    )
+
+
+def issues():
+    from typing import get_args
+
+    return [
+        {"isin": isin, "exchange": venue, "interval": period, "reason": reason}
+        for isin, item in MASTER.items()
+        for venue in item["listings"]
+        for period in get_args(Interval)
+        if (reason := quality(bars.get((isin, venue, period, EVENT)))) != "ok"
+    ]
+
+
+@router.get("/v1/reliability/status")
+def reliability(request: Request):
+    failures = issues()
+    return reply(
+        request,
+        issues=failures,
+        abstained=bool(failures),
+        status="degraded" if failures else "ok",
+        clock="frozen demo replay",
+        provider_connected=False,
+    )
+
+
+@router.get("/v1/accuracy")
+def accuracy(request: Request):
+    return reply(
+        request,
+        abstained=True,
+        reason="No evaluated outcomes",
+        sample_size=0,
+        accuracy=None,
+    )
+
+
+@router.get("/v1/securities/{security_id}/research")
+@router.get("/v1/securities/{security_id}/forecast")
+def report(
+    request: Request,
+    security_id: str,
+    exchange: Exchange = "NSE",
+    horizon: Horizon = "1D",
+    locale: Locale = "english",
+):
+    bar = verified(security_id, exchange, horizon)
+    values = baseline(bar)
+    return reply(
+        request,
+        security=lookup(security_id),
+        exchange=exchange,
+        horizon=horizon,
+        evidence=dict(interval=horizon, bar=bar),
+        explanation=explain(values, locale),
+        **values,
     )
