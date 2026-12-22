@@ -16,11 +16,11 @@ jobs:
           --health-cmd "pg_isready -U postgres -d prism_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
@@ -36,6 +36,6 @@ jobs:
           docker compose -f ../docker-compose.yml config --quiet
           docker run -d --name prism-check -p 127.0.0.1:8000:8000 prism-ci
           trap 'docker logs prism-check; docker stop prism-check' EXIT
-          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          curl --retry 30 --retry-all-errors --max-time 5 --retry-max-time 60 --retry-delay 1 -fsS http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ready
           curl -fsS http://127.0.0.1:8000/v1/securities/INDEMO000001/forecast | python -c 'import json,sys; assert json.load(sys.stdin)["data_status"]=="DEMO"'
