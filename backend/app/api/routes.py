@@ -7,6 +7,7 @@ from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
 from app.models.bar import Exchange, Interval
 from app.schemas import Forecast, Research
+from app.services.gate import Checks, gate
 from app.services.history import daily, indicators
 from app.services.research import Horizon, Locale, baseline, explain
 
@@ -176,7 +177,20 @@ def report(
         if exc.detail in ("missing", "future", "stale"):
             store.record(security_id, exchange, horizon, exc.detail, {})
         raise
+    rows = [bar]
+    if horizon == "1D":
+        rows = daily(bar)
+        if getenv("DATABASE_URL"):
+            rows = [
+                snapshot[1].get((security_id, exchange, horizon, b.timestamp))
+                for b in rows
+            ]
+    state, reason = gate(rows, Checks(True, True, None, 0, demo=True))
+    if state != "DEMO":
+        store.record(security_id, exchange, horizon, state, {"reason": reason})
+        raise HTTPException(503, reason, headers={"X-Reliability": state})
     values = Forecast.model_validate(baseline(bar)).model_dump(mode="json")
+    values["reliability_status"] = state
     data = dict(
         isin=security_id,
         exchange=exchange,

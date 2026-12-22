@@ -35,6 +35,10 @@ async def error(request, exc):
             reply(
                 request,
                 abstained=True,
+                reliability_status=(getattr(exc, "headers", None) or {}).get(
+                    "X-Reliability",
+                    "UNAVAILABLE" if message == "Database unavailable" else "ABSTAINED",
+                ),
                 error=dict(code=f"HTTP_{status}", message=message),
             )
         ),
