@@ -1,0 +1,172 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #1d2d3d;
+  color: #f7fbff;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header,
+form,
+.tabs,
+footer,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header {
+  background: #293d51;
+  padding: 15px 5%;
+  border-bottom: 1px solid #465d73;
+}
+strong {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+strong span {
+  color: #80c5ff;
+  font-size: 26px;
+}
+small,
+h3 {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  color: #b6d6f1;
+}
+main {
+  width: min(90%, 1320px);
+  margin: 30px auto;
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 8px;
+}
+h1 {
+  letter-spacing: -1px;
+  font-size: 30px;
+}
+h3 {
+  margin-top: 20px;
+  text-transform: uppercase;
+}
+p,
+footer {
+  color: #c4d6e6;
+  margin: 8px 0 16px;
+}
+#access,
+.row button:first-of-type,
+#next {
+  margin-left: auto;
+}
+input,
+select,
+button,
+summary {
+  font: inherit;
+  color: white;
+  background: #26384b;
+  border: 1px solid #587087;
+  border-radius: 5px;
+  padding: 9px 12px;
+  max-width: 100%;
+}
+button,
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  background: #354b61;
+}
+input::placeholder {
+  color: #b5c6d6;
+}
+input[type="search"],
+#ask input {
+  flex: 1;
+  min-width: min(100%, 280px);
+}
+button:hover,
+button[aria-pressed="true"],
+form button:not([type="button"]) {
+  background: #9ccfff;
+  color: #14283b;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+section {
+  padding: 20px;
+  background: #2a3c50;
+  border: 1px solid #465d73;
+  border-radius: 9px;
+  margin-bottom: 16px;
+  overflow: auto;
+}
+.row,
+td,
+th {
+  border-bottom: 1px solid #465d73;
+  padding: 9px 4px;
+}
+.row div {
+  max-width: 65%;
+  overflow-wrap: anywhere;
+}
+.row span {
+  display: block;
+  color: #afd1ee;
+  font-size: 12px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: right;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+}
+th {
+  color: #b6d6f1;
+  background: #30455a;
+}
+footer,
+section form {
+  margin-top: 18px;
+}
+[hidden] {
+  display: none;
+}
+@media (max-width: 850px) {
+  .grid {
+    display: block;
+  }
+  #list {
+    max-height: 340px;
+    overflow: auto;
+  }
+  #access {
+    margin-left: 0;
+  }
+  section {
+    padding: 13px;
+  }
+  main {
+    width: 94%;
+  }
+}

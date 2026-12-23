@@ -88,11 +88,12 @@ def candidate(rows, info, horizon):
     return direction if evidence >= 3 else None
 
 
-def walk_forward(rows, horizon, signals, blocked=None):
+def walk_forward(rows, horizon, signals, blocked=None, *, dates=None):
     # At origin i, only labels through i are visible. Never score pending targets.
-    trials = Counter()
-    hits = Counter()
+    trials: Counter[str] = Counter()
+    hits: Counter[str] = Counter()
     issued = {}
+    history = []
     evaluated = correct = 0
     for i in range(WINDOW - 1, len(rows)):
         past = i - horizon
@@ -104,13 +105,24 @@ def walk_forward(rows, horizon, signals, blocked=None):
             if past in issued:
                 evaluated += 1
                 correct += int(hit)
+                if dates is not None:
+                    history.append(
+                        dict(
+                            origin=dates[past],
+                            target=dates[i],
+                            direction=previous,
+                            correct=hit,
+                            origin_close=rows[past].close,
+                            observed_close=rows[i].close,
+                        )
+                    )
         signal = signals[i]
         count = trials[signal]
         confidence = (hits[signal] + 1) / (count + 2) if signal else None
         reason = None
         if i == len(rows) - 1 and blocked:
             reason = blocked
-        elif not signal:
+        elif not signal or confidence is None:
             reason = "weak_or_uncertain_signal"
         elif count < MIN_OUTCOMES:
             reason = "insufficient_matured_examples"
@@ -123,6 +135,8 @@ def walk_forward(rows, horizon, signals, blocked=None):
         abstained=bool(reason),
         reason=reason,
         confidence=round(confidence, 4) if confidence is not None else None,
+        uncertainty=round(1 - confidence, 4) if confidence is not None else None,
+        **({"history": history} if dates is not None else {}),
         matching_outcomes=count,
         walk_forward=dict(
             eligible=len(rows) - WINDOW + 1 - horizon
@@ -135,7 +149,7 @@ def walk_forward(rows, horizon, signals, blocked=None):
     )
 
 
-def analyze(rows, days, as_of):
+def analyze(rows, days, as_of, *, replay=False):
     if len(rows) != len(days) or not rows or days[-1] > as_of:
         raise ValueError("Invalid session dates")
     if any(not 0 < (b - a).days <= 5 for a, b in zip(days, days[1:])):
@@ -146,14 +160,19 @@ def analyze(rows, days, as_of):
         raise ValueError("Missing liquidity")
     if any(abs(b.close / a.close - 1) > 0.3 for a, b in zip(rows, rows[1:])):
         raise ValueError("Possible unadjusted price break")
-    signals = {h: {} for h in HORIZONS}
+    signals: dict[int, dict[int, str | None]] = {h: {} for h in HORIZONS}
     for i in range(WINDOW - 1, len(rows)):
         window = rows[i - WINDOW + 1 : i + 1]
         info = features(window)
         for h in HORIZONS:
             signals[h][i] = candidate(window, info, h)
     blocked = "stale_archive" if (as_of - days[-1]).days > 3 else None
-    forecasts = {f"{h}D": walk_forward(rows, h, signals[h], blocked) for h in HORIZONS}
+    forecasts = {
+        f"{h}D": walk_forward(
+            rows, h, signals[h], blocked, dates=days if replay else None
+        )
+        for h in HORIZONS
+    }
     return dict(
         **info,
         forecasts=forecasts,

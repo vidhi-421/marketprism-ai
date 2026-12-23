@@ -1,6 +1,16 @@
 # MarketPrism AI
 
-Read-only FastAPI research backend. All quotes, bars and scenarios are **DEMO**. No market-data provider or messaging transport is connected.
+Read-only FastAPI equity research and a lightweight dashboard. The default directory and replay are **DEMO**. Private exchange-file analysis is **HISTORICAL**. The optional NSE research chat labels delayed observations separately. No messaging transport is required.
+
+## Research dashboard
+
+With Node 22 or later run `npm --prefix frontend test` and `npm --prefix frontend run build`. Serve only the generated static assets with `python -m http.server 3000 --bind 127.0.0.1 --directory frontend/dist` and open http://127.0.0.1:3000 with the API on 127.0.0.1 port 8000. The optional browser test uses `uv run --no-project --with playwright python frontend/smoke.py` with Edge installed and intercepted fixture requests.
+
+For deployment serve the assets over HTTPS on the same origin as /v1. Keep the dashboard private. Use an individual MarketPrism bearer token in Connect, never a database or provider credential. The page keeps it in memory until reload. Production requires authentication even for DEMO. Configure the [archive and research workers](backend/README.md#private-scanner-and-disclosures) before opening Top setups. No subscriptions, schedules, external feeds or deliveries are enabled by building the website.
+
+### Attribution
+
+The screening, event monitoring, risk checks, historical replay, threshold alerts and filing summaries take conceptual inspiration from [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill), copyright (c) 2026 Jake Schincariol, [MIT License](https://github.com/Jakeschincariol/day-trader-skill/blob/main/LICENSE). MarketPrism implements these concepts independently using Indian exchange observations. No upstream source code, US provider clients or execution components are included.
 
 Use Python 3.12. From the repository root run `docker compose up --build backend` or follow [local setup](backend/README.md). Check [readiness](http://127.0.0.1:8000/ready) and [daily indicators](http://127.0.0.1:8000/v1/securities/INDEMO000001/indicators).
 

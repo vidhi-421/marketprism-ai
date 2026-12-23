@@ -11,12 +11,13 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.adapters.provider import configured, demo_mode
-from app.api import chat, hooks, private
+from app.api import chat, desk, hooks, private
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
 app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
+app.include_router(desk.router)
 app.include_router(chat.router)
 app.include_router(private.router)
 app.include_router(hooks.router)
@@ -29,13 +30,18 @@ async def identify(request, call_next):
     try:
         if request.url.path != "/health":
             configured()
-        private.identify(request)
+        if request.method != "OPTIONS":
+            private.identify(request)
         response = await call_next(request)
     except HTTPException as exc:
         response = await error(request, exc)
     except Exception:
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
+    if request.url.path.startswith("/v1/desk/") or request.url.path.endswith(
+        "/analysis"
+    ):
+        response.headers["Cache-Control"] = "no-store"
     logging.getLogger("uvicorn.error").info(
         json.dumps(
             dict(
@@ -60,9 +66,13 @@ async def identify(request, call_next):
 async def error(request, exc):
     status = getattr(exc, "status_code", 422)
     message = getattr(exc, "detail", "Invalid request parameter")
-    if request.url.path.startswith("/v1/securities") and (
-        request.url.path.endswith(("/quote", "/analysis"))
-        or request.query_params.get("source", "demo") != "demo"
+    if (
+        request.url.path.startswith("/v1/desk/")
+        or request.url.path.startswith("/v1/securities")
+        and (
+            request.url.path.endswith(("/quote", "/analysis"))
+            or request.query_params.get("source", "demo") != "demo"
+        )
     ):
         request.state.chat_status = "UNAVAILABLE"
         return JSONResponse(

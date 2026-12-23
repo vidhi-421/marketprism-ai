@@ -16,6 +16,7 @@ from app.adapters import exchanges, upstox
 from app.db.store import local_demo
 from app.main import app
 from app.services import coverage
+from app.workers import research
 from app.workers.coverage import import_file
 
 client = TestClient(app)
@@ -211,12 +212,107 @@ def check_analysis_archive(db, file):
         assert r["sample_size"] == 100 and r["trend"] == expected
         assert set(r["forecasts"]) == {"1D", "5D", "20D"}
         assert all(f["direction"] == expected for f in r["forecasts"].values())
+    check_desk(db, key, sessions)
     db.execute(
         "update marketprism_coverage.daily set prices='{}' where isin=%s and exchange='NSE'",
         (key,),
     )
     invalid = client.get(path + "?exchange=NSE")
     assert invalid.status_code == 503 and invalid.json()["abstained"]
+
+
+def check_desk(db, key, sessions):
+    if not db.execute(
+        "select 1 from pg_roles where rolname='marketprism_worker'"
+    ).fetchone():
+        db.execute("create role marketprism_worker nologin")
+    db.execute((Path(coverage.__file__).parents[1] / "db" / "research.sql").read_text())
+    db.execute(
+        "insert into marketprism_coverage.tags(isin,sector,industry,market_cap,liquidity,source,as_of,received) values(%s,'Group','Test','Large','High','Fixture',current_date,now())",
+        (key,),
+    )
+    db.execute("set local role marketprism_worker")
+    assert research.scan(db) == 2
+    assert research.scan(db) == 0
+    now = datetime.now(UTC)
+    doc = dict(isin=key, exchange="NSE", reference="fixture", published=now.isoformat())
+    data = [
+        json.dumps(dict(**doc, kind="news", headline="Fixture headline")),
+        json.dumps(
+            dict(
+                **doc,
+                kind="fundamentals",
+                period_end=str(sessions[-1]),
+                period="quarter",
+                basis="consolidated",
+                revenue_inr=100,
+                net_income_inr=-5,
+            )
+        ),
+        json.dumps(
+            dict(
+                doc,
+                kind="action",
+                headline="Fixture action",
+                published=(now - timedelta(days=8)).isoformat(),
+            )
+        ),
+    ]
+    assert research.ingest(db, data) == 3
+    assert research.ingest(db, data) == 0
+    with pytest.raises(ValueError, match="Conflicting"):
+        research.ingest(db, [data[0].replace("Fixture headline", "Revised headline")])
+    db.execute("reset role")
+    assert db.execute(
+        "select has_table_privilege('marketprism_api','marketprism_coverage.scans','INSERT,UPDATE,DELETE,TRUNCATE')"
+    ).fetchone() == (False,)
+    base = "/v1/desk/"
+    assert client.get(base + "filters").json()["filters"]["sector"] == ["Group"]
+    for term in ("500001", "xx", key, "Fixture"):
+        result = client.get(
+            base + "scanner",
+            params=dict(
+                q=term,
+                sector="group",
+                industry="test",
+                market_cap="large",
+                liquidity="high",
+            ),
+        ).json()
+        assert result["total"] == 1
+        assert result["results"][0]["listings"] == dict(NSE="XX", BSE="YY")
+    assert (
+        client.get(base + "scanner?exchange=BSE").json()["results"][0]["trend"]
+        == "down"
+    )
+    assert client.get(base + "scanner?sector=missing").json()["abstained"]
+    prefix = base + key + "/"
+    alert = prefix + "alert?exchange=NSE&level=298.5"
+    crossed = client.get(alert).json()
+    assert crossed["crossing"] == "above" and not crossed["sent"]
+    assert crossed["idempotency_key"] == client.get(alert).json()["idempotency_key"]
+    with patch("app.api.desk.today", return_value=sessions[-1] + timedelta(days=4)):
+        assert client.get(base + "scanner").json()["abstained"]
+        assert client.get(alert).json()["abstained"]
+    notices = prefix + "disclosures?exchange=NSE&kind="
+    assert client.get(notices + "news").json()["items"][0]["reference"] == "fixture"
+    assert client.get(notices + "action").json()["reason"] == "stale_disclosure"
+    assert (
+        client.get(notices + "fundamentals").json()["items"][0]["net_margin_percent"]
+        == -5
+    )
+    cutoff = str(sessions[79])
+    replay = prefix + "backtest?exchange=NSE&as_of=" + cutoff
+    result = client.get(replay).json()
+    assert result["sample_size"] == 80 and result["source_timestamp"] == cutoff
+    assert result["last_close"] == 279 and result["simulation"]
+    history = result["forecasts"]["5D"]["history"]
+    assert history and all(h["origin"] < h["target"] <= cutoff for h in history)
+    db.execute(
+        "update marketprism_coverage.daily set prices='{}' where day>%s and isin=%s",
+        (cutoff, key),
+    )
+    assert client.get(replay).json()["forecasts"] == result["forecasts"]
 
 
 @pytest.mark.parametrize("ex", ["NSE", "BSE"])

@@ -146,6 +146,7 @@ async def research(request: Request, item: Question):
         jsonable_encoder(
             dict(
                 **metadata,
+                exchange="NSE" if enabled else None,
                 answer=answer,
                 source=source,
                 source_timestamp=stamp,

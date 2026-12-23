@@ -1,0 +1,5 @@
+# Example user crontab for a host running UTC. Keep disabled until files and environment are ready.
+# Import the operator-maintained feed every 30 minutes. Duplicate references are idempotent.
+*/30 * * * * cd /srv/marketprism/backend && ../.venv/bin/python -m app.workers.research monitor /data/disclosures.jsonl
+# 18:30 and 20:30 IST daily, after exchange imports. Includes special weekend sessions.
+0 13,15 * * * cd /srv/marketprism/backend && ../.venv/bin/python -m app.workers.research scan

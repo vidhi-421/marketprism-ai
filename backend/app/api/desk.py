@@ -1,0 +1,268 @@
+"""Read-only research archive. All operations require private authentication."""
+
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from psycopg.rows import dict_row
+
+from app.adapters.exchanges import today
+from app.api.routes import analysis
+from app.db.store import fingerprint
+from app.models.bar import Exchange
+from app.services import archive, coverage
+
+router = APIRouter(prefix="/v1/desk")
+
+
+def envelope(request, source, exchange, stamp, received, **fields):
+    result = coverage.response(
+        request, "HISTORICAL", source, stamp, received, exchange=exchange, **fields
+    )
+    if not stamp:
+        request.state.chat_status = "UNAVAILABLE"
+        result.update(
+            data_status="UNAVAILABLE",
+            source_status="UNAVAILABLE",
+            available=False,
+            abstained=True,
+            reason="no_verified_observations",
+        )
+    return result
+
+
+@router.get("/filters")
+def categories(request: Request, exchange: Exchange | None = None):
+    coverage.require(request)
+    with coverage.connection() as db:
+        records = db.execute(
+            """select distinct l.exchange,coalesce(t.sector,l.sector),
+        coalesce(t.industry,l.industry),t.market_cap,t.liquidity,least(l.as_of,t.as_of),
+        greatest(l.received,t.received)
+        from marketprism_coverage.listings l left join marketprism_coverage.tags t using(isin)
+        where %s::text is null or l.exchange=%s""",
+            (exchange, exchange),
+        ).fetchall()
+    values = {
+        k: sorted({row[i] for row in records if row[i]})
+        for i, k in enumerate(
+            ["exchange", "sector", "industry", "market_cap", "liquidity"]
+        )
+    }
+    return envelope(
+        request,
+        "Imported security master and classifications",
+        exchange,
+        min((r[5] for r in records), default=None),
+        max((r[6] for r in records), default=None),
+        filters=values,
+    )
+
+
+@router.get("/scanner")
+def scanner(
+    request: Request,
+    exchange: Exchange | None = None,
+    sector: str | None = None,
+    industry: str | None = None,
+    market_cap: str | None = None,
+    liquidity: str | None = None,
+    q: str | None = Query(None, max_length=100),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
+    coverage.require(request)
+    current = today()
+    with coverage.connection() as db, db.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """select l.isin,l.exchange,l.symbol,l.name,l.code,
+           coalesce(t.sector,l.sector) sector,coalesce(t.industry,l.industry) industry,
+           t.market_cap,t.liquidity,s.summary,s.day,s.received,s.calculated
+           from marketprism_coverage.listings l
+           left join marketprism_coverage.tags t using(isin)
+           left join lateral (select day,received,calculated,summary
+             from marketprism_coverage.scans z where z.isin=l.isin and z.exchange=l.exchange
+             and z.model=%s order by day desc,received desc limit 1) s
+           on not exists (select 1 from (
+             select day,received from marketprism_coverage.daily d
+             where d.isin=l.isin and d.exchange=l.exchange order by day desc limit 300
+           ) recent where recent.day>s.day or recent.received>s.received)
+           where (%s::text is null or l.exchange=%s)
+           order by l.isin,l.exchange desc""",
+            (archive.MODEL, exchange, exchange),
+        )
+        companies: dict[str, dict] = {}
+        for item in cur:
+            ex = item["exchange"]
+            company = companies.setdefault(item["isin"], dict(listings={}, venues={}))
+            company["listings"][ex] = item["symbol"]
+            company["venues"][ex] = item
+    ranked = []
+    for isin, company in companies.items():
+        if not coverage.matches(
+            dict(**company, isin=isin, name=""), None, q, None, None, None, None, None
+        ):
+            continue
+        choices = []
+        for ex, row in company["venues"].items():
+            tags = {
+                k: row[k] for k in ("sector", "industry", "market_cap", "liquidity")
+            }
+            if not coverage.matches(
+                dict(**tags, **company, isin=isin, name=row["name"]),
+                None,
+                None,
+                sector,
+                industry,
+                market_cap,
+                None,
+                liquidity,
+            ):
+                continue
+            day = row["day"]
+            if (
+                not day
+                or not 0 <= (current - day).days <= 3
+                or row["summary"]["abstained"]
+            ):
+                continue
+            item = dict(
+                **row["summary"],
+                **tags,
+                isin=isin,
+                name=row["name"],
+                exchange=ex,
+                listings=company["listings"],
+                symbol=row["symbol"],
+                source=ex + " UDiFF EOD",
+                source_timestamp=day,
+                received_timestamp=row["received"],
+                generated_at=row["calculated"],
+                data_status="HISTORICAL",
+                uncertainty=round(1 - row["summary"]["confidence"], 4),
+            )
+            choices.append(item)
+        if choices:
+            ranked.append(
+                max(choices, key=lambda x: (x["source_timestamp"], x["confidence"]))
+            )
+    ranked.sort(key=lambda x: (-x["confidence"], x["isin"]))
+    return envelope(
+        request,
+        "Exchange EOD scans",
+        exchange,
+        min((x["source_timestamp"] for x in ranked), default=None),
+        max((x["received_timestamp"] for x in ranked), default=None),
+        results=ranked[offset : offset + limit],
+        total=len(ranked),
+        offset=offset,
+    )
+
+
+@router.get("/{isin}/backtest")
+def backtest(request: Request, isin: str, exchange: Exchange, as_of: date):
+    return analysis(request, isin, exchange, as_of=as_of, replay=True)
+
+
+@router.get("/{isin}/alert")
+def alert(
+    request: Request,
+    isin: str,
+    exchange: Exchange,
+    level: float = Query(gt=0, allow_inf_nan=False),
+):
+    coverage.require(request)
+    day = today()
+    with coverage.connection() as db:
+        records = archive.window(db, isin.upper(), exchange, day, 2)
+    if len(records) != 2:
+        raise HTTPException(503, "Need two verified closes")
+    try:
+        dates, rows = archive.validate(records)
+    except ValueError:
+        raise HTTPException(503, "Invalid observations") from None
+    result = envelope(
+        request,
+        exchange + " UDiFF EOD",
+        exchange,
+        dates[-1],
+        records[0][2],
+        isin=isin.upper(),
+        level=level,
+        delivery_enabled=False,
+        sent=False,
+        crossing=None,
+    )
+    a, b = rows
+    if (
+        (day - dates[-1]).days > 3
+        or (dates[-1] - dates[0]).days > 5
+        or not min(a.volume, b.volume)
+        or abs(b.close / a.close - 1) > 0.30
+    ):
+        result.update(abstained=True, reason="stale_or_discontinuous")
+    else:
+        result["crossing"] = (
+            "above"
+            if a.close < level <= b.close
+            else "below"
+            if a.close > level >= b.close
+            else None
+        )
+        result["idempotency_key"] = fingerprint(
+            [isin.upper(), exchange, str(dates[-1]), level]
+        )
+    return result
+
+
+@router.get("/{isin}/disclosures")
+def disclosures(
+    request: Request,
+    isin: str,
+    exchange: Exchange,
+    kind: Literal["news", "action", "fundamentals"],
+    since: datetime | None = None,
+):
+    coverage.require(request)
+    if since and not since.tzinfo:
+        raise HTTPException(422, "Timezone required")
+    now = datetime.now(UTC)
+    with coverage.connection() as db:
+        rows = db.execute(
+            """select reference,published,received,payload from marketprism_coverage.disclosures
+          where isin=%s and exchange=%s and kind=%s and published<=%s and received<=%s
+          and (%s::timestamptz is null or published>%s)
+          order by published desc,reference limit 50""",
+            (isin.upper(), exchange, kind, now, now, since, since),
+        ).fetchall()
+    source = exchange + " issuer disclosures"
+    items = []
+    for ref, stamp, received, payload in rows:
+        if kind == "fundamentals":
+            payload["net_margin_percent"] = round(
+                100 * payload["net_income_inr"] / payload["revenue_inr"], 4
+            )
+        items.append(
+            dict(
+                **payload,
+                reference=ref,
+                source_timestamp=stamp,
+                received_timestamp=received,
+                exchange=exchange,
+                source=source,
+                data_status="HISTORICAL",
+            )
+        )
+    result = envelope(
+        request,
+        source,
+        exchange,
+        rows[0][1] if rows else None,
+        rows[0][2] if rows else None,
+        isin=isin.upper(),
+        kind=kind,
+        items=items,
+    )
+    if rows and now - rows[0][1] > timedelta(days=150 if kind == "fundamentals" else 7):
+        result.update(abstained=True, reason="stale_disclosure")
+    return result

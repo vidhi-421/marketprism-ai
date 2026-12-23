@@ -138,6 +138,35 @@ Set TEST_DATABASE_URL only to a disposable local PostgreSQL cluster to include
 the restricted-role integration test. Its synthetic fixtures stay in a rolled-back
 test transaction.
 
+### Private scanner and disclosures
+
+After the coverage setup, run `python -m app.workers.research install` once as migration owner on the intended PostgreSQL database. This installs the optional [research schema](app/db/research.sql) alongside the archive without changing the DEMO registry. The API role can read the two new RLS tables. The worker role can read listings and observations and append summaries and filings. Do not expose this schema via PostgREST. Keep credentials in the protected environment and use separate runtime and owner sessions. Include the private schema in authorized backups.
+
+From backend run these jobs with the restricted worker account.
+
+```sh
+python -m app.workers.research monitor /data/disclosures.jsonl
+python -m app.workers.research scan
+```
+
+The [optional UTC crontab](research.cron.example) polls local disclosure files every 30 minutes and runs the EOD analysis and scan twice a day after authorized UDiFF imports. Adapt the directories and use a protected environment loader before installing a schedule. No n8n activation is needed. A transaction lock prevents concurrent scans. The model, ISIN, venue, session and newest receipt in the 300-bar window identify a summary. An updated window hides the old result until the next scan. Run near the database to minimize per-listing latency. Large universes require deployment-specific load testing.
+
+**Input contract.** Supply one JSON object per line from operator-verified NSE or BSE issuer filings. No automatic publisher access, entitlement validation or third-party headlines are implied. Include uppercase isin, exchange, the exchange reference identifier as reference, an ISO published timestamp with timezone, and kind. Never include credentials or signed links.
+
+| kind | Additional fields |
+| --- | --- |
+| news or action | headline and optional effective date (YYYY-MM-DD) |
+| fundamentals | period_end date, period (quarter or year), basis (standalone or consolidated), positive revenue_inr, signed net_income_inr and optional eps_inr as numeric rupees |
+
+Normalize amounts to INR before import. Missing EPS stays null. The summary derives net margin from reported net income divided by revenue. Do not mix accounting periods or bases. Identical references within an ISIN, venue and kind are idempotent. Conflicting filings roll back the entire import. Use distinct official amendment references. No full articles are required.
+
+**Authenticated read API** (paths relative to /v1)
+
+- GET /desk/filters lists observed categories, optionally for one exchange. GET /desk/scanner accepts q, exchange, sector, industry, market_cap, liquidity, offset and limit. Search matches either listing when no exchange is selected. Only recent summaries with a qualified horizon can rank. Choose the most recent qualifying venue per ISIN, then highest confidence, then NSE on ties. Rank companies by their strongest qualified horizon. Uncertainty is one minus the smoothed score, not an error bound. Empty results abstain. Use /securities?source=archive for the full directory including companies without enough observations.
+- GET /securities/{isin}?source=archive returns venue details. GET /securities/{isin}/analysis?exchange=NSE combines candle patterns, indicators, zones and confidence. GET /desk/{isin}/backtest?exchange=BSE&as_of=YYYY-MM-DD truncates the daily observations before computing any features. It returns each matured call and outcome under forecasts by horizon. The chosen date acts as the simulation clock. This is an observed-close replay conditional on today's listing universe. Later imports of earlier sessions can revise a historical simulation. No price paths are invented.
+- GET /desk/{isin}/disclosures?exchange=NSE&kind=action returns the latest 50 matching items. Optional since is an exclusive publication timestamp with timezone. Stale batches remain historical and abstain after seven days for news/actions or 150 days for accounts. No findings do not imply no announcements. The existing POST /chat/research also supports NSE corporate actions through the configured NSE MCP tools and local Ollama selector. The chat does not query BSE.
+- GET /desk/{isin}/alert?exchange=NSE&level=100 checks the last two verified closes for a threshold crossing. The event key identifies repeated checks for the same session and level. Missing, stale or discontinuous inputs abstain. Nothing is subscribed, sent or executed. This route never invokes n8n.
+
 ### Optional Upstox Analytics
 
 Use only a protected server-side UPSTOX_ANALYTICS_TOKEN with read permissions. No OAuth, accounts, orders or portfolio calls are implemented. Leave MARKET_DATA_PROVIDER in demo mode. Instrument file downloads are explicit, use the public asset host without authorization headers, and do not supply the official directory. Import the exchange master first. For each venue run one of:

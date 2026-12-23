@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>MarketPrism • Equity research</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong><span>◭</span> MarketPrism</strong
+      ><small>INDIA &nbsp; / &nbsp; EQUITY RESEARCH</small>
+      <form id="access">
+        <input
+          id="token"
+          type="password"
+          placeholder="Private access token"
+          autocomplete="off"
+          aria-label="Private access token"
+          required
+        /><button>Connect</button
+        ><button type="button" id="disconnect" hidden>Disconnect</button>
+      </form>
+    </header>
+    <main>
+      <h1>Market scanner</h1>
+      <p id="status" role="status">Loading directory…</p>
+      <form id="search">
+        <input
+          name="q"
+          type="search"
+          placeholder="Company, symbol, BSE code or ISIN"
+          aria-label="Find a security"
+        />
+        <select name="exchange" aria-label="Exchange">
+          <option value="">All exchanges</option>
+          <option>NSE</option>
+          <option>BSE</option>
+        </select>
+        <select name="sector" aria-label="Sector">
+          <option value="">All sectors</option>
+        </select>
+        <details>
+          <summary>More filters</summary>
+          <select name="industry" aria-label="Industry"></select
+          ><select name="market_cap" aria-label="Market cap"></select
+          ><select name="liquidity" aria-label="Liquidity"></select>
+        </details>
+        <button>Scan</button>
+      </form>
+      <div class="grid">
+        <section>
+          <div class="tabs">
+            <button id="rank" aria-pressed="false">Top setups</button
+            ><button id="all" aria-pressed="true">Directory</button>
+          </div>
+          <div id="list"></div>
+          <footer>
+            <button id="prev">Previous</button><button id="next">Next</button>
+          </footer>
+        </section>
+        <section>
+          <div id="detail" aria-live="polite">
+            Choose an exchange listing for historical research.
+          </div>
+          <form id="replay" hidden>
+            <input
+              type="date"
+              name="as_of"
+              required
+              aria-label="Replay through"
+            /><button>Replay to date</button
+            ><button id="reset" type="button">Latest</button>
+          </form>
+          <form id="alert" hidden>
+            <input
+              type="number"
+              step="any"
+              min="0.01"
+              name="level"
+              required
+              placeholder="INR threshold"
+              aria-label="INR threshold"
+            /><button>Check crossing</button>
+          </form>
+          <p id="cross"></p>
+          <div id="filings"></div>
+        </section>
+      </div>
+      <section>
+        <h2>Research chat · NSE</h2>
+        <form id="ask">
+          <input
+            name="question"
+            placeholder="Ask about the market or NSE corporate actions"
+            required
+            minlength="3"
+            maxlength="500"
+            aria-label="Research question"
+          /><select name="locale" aria-label="Language">
+            <option>english</option>
+            <option>hinglish</option></select
+          ><button>Ask</button>
+        </form>
+        <p id="answer" role="status"></p>
+      </section>
+      <footer>
+        Private research only. Historical observations and model scores do not
+        guarantee future results.
+      </footer>
+    </main>
+  </body>
+</html>
