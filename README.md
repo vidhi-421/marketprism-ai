@@ -1,6 +1,6 @@
 # MarketPrism AI
 
-Read-only FastAPI research backend. All quotes, bars and scenarios are **DEMO**. No provider, broker or external account is connected.
+Read-only FastAPI research backend. All quotes, bars and scenarios are **DEMO**. No market-data provider or messaging transport is connected.
 
 Use Python 3.12. From the repository root run `docker compose up --build backend` or follow [local setup](backend/README.md). Check [readiness](http://127.0.0.1:8000/ready) and [daily indicators](http://127.0.0.1:8000/v1/securities/INDEMO000001/indicators).
 
@@ -18,3 +18,6 @@ Follow [local database setup](DEPLOYMENT.md) first, then run `docker compose --p
 See [deployment and restore checks](DEPLOYMENT.md) and [secret handling](SECURITY.md). From backend run `pytest -q` with TEST_DATABASE_URL set only to an empty disposable local PostgreSQL database on an isolated cluster with role creation privileges. The integration test creates two NOLOGIN groups and deliberately tests schema drift. Discard that cluster after testing. Run `node tests/workflows.mjs` for all six inactive preview exports.
 
 For DEMO checks inspect /health, /ready, /v1/monitor/database, /v1/monitor/automation and /v1/reliability/status. A connected database alone does not imply that market data is available. Live requests remain blocked pending a licensed adapter and verified permissions.
+
+## Hosted database verification
+The dedicated Supabase database passed client TLS and migration checks. Two one-shot DEMO runs retained 134 unique candles, two indicator rows and eight predictions. No outcomes were due. All five health and monitoring routes returned HTTP 200 through the local FastAPI test client backed by Supabase. No public deployment or recurring hosted schedule was started. The automation monitor reports stale more than three minutes after a one-shot run. See [deployment](DEPLOYMENT.md) for the replay procedure.

@@ -8,7 +8,7 @@ from app.db.store import SOURCE, connection
 def evaluate():
     if not getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL required")
-    with connection() as db:
+    with connection(worker=True) as db:
         return db.execute(
             """insert into marketprism.demo_results(prediction_id,observed_at,actual,source)
   select p.id,b.event_time,b.close,b.source

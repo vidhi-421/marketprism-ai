@@ -1,5 +1,6 @@
 import json
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import timedelta
 from hashlib import sha256
 from os import getenv
@@ -17,11 +18,16 @@ from app.db.target import target
 from app.models.bar import Bar
 from app.services.history import daily
 
+active_batch = ContextVar("active_batch", default=None)
+worker_session = ContextVar("worker_session", default=False)
 SOURCE = "local synthetic fixture"
 
 
 @contextmanager
-def connection():
+def connection(*, migration=False, worker=False):
+    if active_batch.get() is not None and not migration:
+        yield active_batch.get()
+        return
     if target() == "memory":
         raise HTTPException(503, "Database unavailable")
     try:
@@ -37,13 +43,19 @@ def connection():
             prepare_threshold=None,
             **options,
         ) as db:
+            if target() == "supabase" and not migration:
+                db.execute(
+                    "set local role marketprism_worker"
+                    if worker or worker_session.get()
+                    else "set local role marketprism_api"
+                )
             db.execute("set local statement_timeout='5s'")
             yield db
     except psycopg.Error:
         raise HTTPException(503, "Database unavailable") from None
 
 
-def seed(db):
+def seed(db, *, directory_only=False):
     for isin, item in MASTER.items():
         db.execute(
             "insert into marketprism.securities(isin,name,sector,status) values(%s,%s,%s,'DEMO') on conflict do nothing",
@@ -54,6 +66,8 @@ def seed(db):
                 "insert into marketprism.exchange_listings values(%s,%s,%s) on conflict do nothing",
                 (isin, ex, symbol),
             )
+    if directory_only:
+        return
     for (isin, ex, period, _), bar in bars.items():
         for b in daily(bar) if period == "1D" else [bar]:
             db.execute(
@@ -176,6 +190,7 @@ MIGRATIONS = [
     (None, "005_delivery.sql"),
     (None, "006_worker.sql"),
     (None, "007_monitoring.sql"),
+    (None, "008_internal_rls.sql"),
 ]
 
 
@@ -203,6 +218,14 @@ def verify(db):
     if not TABLES <= present:
         raise HTTPException(503, "Database migration incomplete")
 
+    secured = {
+        r[0]
+        for r in db.execute(
+            "select tablename from pg_tables where schemaname='marketprism' and rowsecurity"
+        )
+    }
+    if not TABLES <= secured:
+        raise HTTPException(503, "Internal RLS incomplete")
     indexes = {
         r[0]
         for r in db.execute("""select i.relname from pg_index x join pg_class i on i.oid=x.indexrelid
@@ -258,40 +281,45 @@ def local_demo():
 def initialize():
     if target() == "memory":
         raise SystemExit("Set DATABASE_URL first")
-    with connection() as db:
-        db.execute("select pg_advisory_xact_lock(307133)")
-        db.execute("create schema if not exists marketprism")
-        db.execute(
-            "create table if not exists marketprism.migrations(version text primary key,checksum text not null,applied_at timestamptz default now())"
-        )
-        for table, file in MIGRATIONS:
-            sql = Path(__file__).with_name(file).read_text().strip()
-            digest = sha256(sql.encode()).hexdigest()
-            old = db.execute(
-                "select checksum from marketprism.migrations where version=%s", (file,)
-            ).fetchone()
-            if old:
-                if old[0] != digest:
-                    raise RuntimeError("Migration checksum mismatch")
-                continue
-            if (
-                table is None
-                or not db.execute(
-                    "select to_regclass(%s)", ("marketprism." + table,)
-                ).fetchone()[0]
-            ):
-                db.execute(
-                    sql.removeprefix("begin;")
-                    .removesuffix("commit;")
-                    .replace("create schema marketprism;", "")
-                )
-            db.execute(
-                "insert into marketprism.migrations(version,checksum) values(%s,%s)",
-                (file, digest),
-            )
-        verify(db)
+    with connection(migration=True) as db:
+        migrate(db)
         if demo_mode() and local_demo():
             seed(db)
+
+
+def migrate(db):
+    db.execute("select pg_advisory_xact_lock(307133)")
+    db.execute("create schema if not exists marketprism")
+    db.execute(
+        "create table if not exists marketprism.migrations(version text primary key,checksum text not null,applied_at timestamptz default now())"
+    )
+    for table, file in MIGRATIONS:
+        sql = Path(__file__).with_name(file).read_text().strip()
+        digest = sha256(sql.encode()).hexdigest()
+        old = db.execute(
+            "select checksum from marketprism.migrations where version=%s", (file,)
+        ).fetchone()
+        if old:
+            if old[0] != digest:
+                raise RuntimeError("Migration checksum mismatch")
+            continue
+        if (
+            table
+            and db.execute(
+                "select to_regclass(%s)", ("marketprism." + table,)
+            ).fetchone()[0]
+        ):
+            raise RuntimeError("Unregistered schema requires verified baseline")
+        db.execute(
+            sql.removeprefix("begin;")
+            .removesuffix("commit;")
+            .replace("create schema marketprism;", "")
+        )
+        db.execute(
+            "insert into marketprism.migrations(version,checksum) values(%s,%s)",
+            (file, digest),
+        )
+    verify(db)
 
 
 if __name__ == "__main__":

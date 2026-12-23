@@ -53,25 +53,27 @@ def collect(provider: Provider):
 def persist(series):
     with store.connection() as db:
         for (isin, exchange, period), quotes in series.items():
-            for q in quotes:
-                b = q.bar
-                db.execute(
+            with db.cursor() as cursor:
+                cursor.executemany(
                     """insert into marketprism.price_bars
     (isin,exchange,timeframe,event_time,source,received_time,adjusted,open,high,low,close,volume)
     values(%s,%s,%s,%s,%s,%s,false,%s,%s,%s,%s,%s) on conflict do nothing""",
-                    (
-                        isin,
-                        exchange,
-                        period,
-                        q.source_timestamp,
-                        q.source,
-                        q.received_timestamp,
-                        b.open,
-                        b.high,
-                        b.low,
-                        b.close,
-                        b.volume,
-                    ),
+                    [
+                        (
+                            isin,
+                            exchange,
+                            period,
+                            q.source_timestamp,
+                            q.source,
+                            q.received_timestamp,
+                            q.bar.open,
+                            q.bar.high,
+                            q.bar.low,
+                            q.bar.close,
+                            q.bar.volume,
+                        )
+                        for q in quotes
+                    ],
                 )
             if period == "1D":
                 values = indicators([q.bar for q in quotes])
@@ -111,10 +113,21 @@ def pipeline(provider):
     )
 
 
-def once():
+def once(*, hosted_demo=False):
     provider = configured()
-    if not store.local_demo():
+    if hosted_demo:
+        if store.target() != "supabase":
+            raise RuntimeError("Dedicated Supabase database required")
+    elif not store.local_demo():
         raise RuntimeError("Local replay database required")
+    token = store.worker_session.set(True)
+    try:
+        return run_slot(provider)
+    finally:
+        store.worker_session.reset(token)
+
+
+def run_slot(provider):
     store.health()
     with store.connection() as db:
         if not db.execute("select pg_try_advisory_xact_lock(307134)").fetchone()[0]:
@@ -127,7 +140,13 @@ def once():
         ).fetchone():
             return {"status": "duplicate"}
         try:
-            result = pipeline(provider)
+            # A savepoint rolls back partial batches while retaining the failure summary.
+            with db.transaction():
+                token = store.active_batch.set(db)
+                try:
+                    result = pipeline(provider)
+                finally:
+                    store.active_batch.reset(token)
         except Exception as exc:
             result = dict(
                 status="ABSTAINED"
@@ -162,9 +181,13 @@ def schedule():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true")
-    if parser.parse_args().once:
+    parser.add_argument("--hosted-demo", action="store_true")
+    args = parser.parse_args()
+    if args.hosted_demo and not args.once:
+        parser.error("Hosted replay is one-shot only")
+    if args.once:
         try:
-            print(json.dumps(once()))
+            print(json.dumps(once(hosted_demo=args.hosted_demo)))
         except Exception as exc:
             logging.error("worker stopped %s", type(exc).__name__)
             sys.exit(1)

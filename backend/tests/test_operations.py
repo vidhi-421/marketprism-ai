@@ -52,3 +52,21 @@ def test_db_pair(monkeypatch):
     monkeypatch.setenv("PGHOSTADDR", "127.0.0.1")
     with pytest.raises(HTTPException):
         target()
+
+
+def test_hosted_replay_requires_hosted_database():
+    with pytest.raises(RuntimeError, match="Dedicated Supabase"):
+        schedule.once(hosted_demo=True)
+
+
+def test_hosted_role_reset():
+    from app.db import store
+
+    with (
+        patch.object(store, "target", return_value="supabase"),
+        patch.object(schedule, "run_slot", side_effect=TimeoutError),
+    ):
+        with pytest.raises(TimeoutError):
+            schedule.once(hosted_demo=True)
+    assert not store.worker_session.get()
+    assert store.active_batch.get() is None

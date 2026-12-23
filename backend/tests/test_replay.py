@@ -118,6 +118,20 @@ def test_database(monkeypatch):
             assert (
                 response.status_code == 200 and response.json()["data_status"] == "DEMO"
             )
+    with connect(url) as db:
+        assert db.execute(
+            "select count(*) from pg_tables where schemaname='marketprism' and rowsecurity"
+        ).fetchone()[0] == len(store.TABLES)
+        db.execute("set local role marketprism_api")
+        assert (
+            db.execute("select count(*) from marketprism.securities").fetchone()[0] == 1
+        )
+        db.execute("reset role")
+        db.execute("set local role marketprism_worker")
+        assert (
+            db.execute("select count(*) from marketprism.price_bars").fetchone()[0]
+            == 134
+        )
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(
