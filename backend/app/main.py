@@ -61,7 +61,7 @@ async def error(request, exc):
     status = getattr(exc, "status_code", 422)
     message = getattr(exc, "detail", "Invalid request parameter")
     if request.url.path.startswith("/v1/securities") and (
-        request.url.path.endswith("/quote")
+        request.url.path.endswith(("/quote", "/analysis"))
         or request.query_params.get("source", "demo") != "demo"
     ):
         request.state.chat_status = "UNAVAILABLE"
@@ -70,7 +70,10 @@ async def error(request, exc):
                 request_id=request.state.id,
                 source="Upstox Analytics"
                 if request.url.path.endswith("/quote")
-                or request.query_params.get("source") == "upstox"
+                or (
+                    request.query_params.get("source") == "upstox"
+                    and not request.url.path.endswith("/analysis")
+                )
                 else "Imported coverage",
                 data_status="UNAVAILABLE",
                 source_status="UNAVAILABLE",

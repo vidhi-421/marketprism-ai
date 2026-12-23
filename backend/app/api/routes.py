@@ -1,9 +1,11 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from os import getenv
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.adapters.demo import quality
+from app.adapters.exchanges import IST, Prices, identity
 from app.adapters.provider import demo_mode
 from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
@@ -13,6 +15,7 @@ from app.services import coverage
 from app.services.gate import Checks, gate
 from app.services.history import daily, indicators
 from app.services.research import Horizon, Locale, baseline, explain
+from app.services.technical import analyze
 
 router = APIRouter()
 
@@ -309,3 +312,68 @@ def automation_status(request: Request):
 @router.get("/v1/securities/{security_id}/quote")
 def quote(request: Request, security_id: str, exchange: Exchange = "NSE"):
     return coverage.market(request, security_id.upper(), exchange, "upstox", quote=True)
+
+
+@router.get("/v1/securities/{security_id}/analysis")
+def analysis(
+    request: Request,
+    security_id: str,
+    exchange: Exchange,
+    source: Literal["archive"] = "archive",
+):
+    coverage.require(request)
+    try:
+        isin = identity(security_id)
+    except ValueError:
+        raise HTTPException(422, "Invalid ISIN") from None
+    with coverage.connection() as db:
+        records = db.execute(
+            """select d.day,d.prices,d.received,d.symbol
+               from marketprism_coverage.daily d
+               join marketprism_coverage.listings l using(isin,exchange)
+               where d.isin=%s and d.exchange=%s and l.source=%s
+               order by d.day desc limit 300""",
+            (isin, exchange, exchange + " security master"),
+        ).fetchall()
+    if not records:
+        raise HTTPException(503, "No matching master and daily archive")
+    now = datetime.now(UTC)
+    days = []
+    rows = []
+    try:
+        for day, prices, received, symbol in reversed(records):
+            if (
+                not symbol.strip()
+                or received > now
+                or received.astimezone(IST).date() < day
+            ):
+                raise ValueError
+            days.append(day)
+            rows.append(Prices.model_validate(prices, strict=True))
+    except ValueError:
+        raise HTTPException(503, "Invalid exchange observation") from None
+    result = coverage.response(
+        request,
+        "HISTORICAL",
+        exchange + " UDiFF EOD",
+        days[-1],
+        records[0][2],
+        isin=isin,
+        exchange=exchange,
+        symbol=records[0][3],
+        interval="1D",
+        adjusted=False,
+        sample_size=len(rows),
+        generated_at=now,
+        model_version="eod-momentum-v1",
+    )
+    try:
+        result.update(analyze(rows, days, now.astimezone(IST).date()))
+    except ValueError as exc:
+        result.update(abstained=True, reason=str(exc), forecasts={}, available=False)
+    except ArithmeticError:
+        raise HTTPException(503, "Invalid indicator range") from None
+    result["reliability_status"] = (
+        "ABSTAINED" if result["abstained"] else "RESEARCH_ONLY"
+    )
+    return result

@@ -167,7 +167,56 @@ def test_archive(monkeypatch, tmp_path):
         ).json()["abstained"]
         monkeypatch.delenv("UPSTOX_ANALYTICS_TOKEN", raising=False)
         assert client.get(root + "/" + isin + "/quote").json()["abstained"]
+        check_analysis_archive(db, file)
         db.rollback()
+
+
+def check_analysis_archive(db, file):
+    # Test-only observations imported through both UDiFF parsers, queried under the API role.
+    key = "INE009A01021"
+    path = f"{root}/{key}/analysis"
+    sessions = [exchanges.today() - timedelta(days=i) for i in range(150, 0, -1)]
+    sessions = [d for d in sessions if d.weekday() < 5][-100:]
+    for venue, step, expected, master in [
+        (
+            "NSE",
+            1,
+            "up",
+            f"SYMBOL,NAME OF COMPANY,SERIES,ISIN NUMBER\nXX,Fixture,EQ,{key}",
+        ),
+        (
+            "BSE",
+            -1,
+            "down",
+            f"Security Code,Issuer Name,Security Id,ISIN No\n500001,Fixture,YY,{key}",
+        ),
+    ]:
+        file.write_text(master)
+        import_file(db, "master", venue, file, sessions[-1])
+        lines = [
+            "TradDt,Sgmt,Src,FinInstrmTp,ISIN,TckrSymb,SctySrs,OpnPric,HghPric,LwPric,ClsPric,TtlTradgVol"
+        ]
+        for i, d in enumerate(sessions):
+            p = 200 + step * i
+            symbol = "XX" if venue == "NSE" else "YY"
+            lines.append(
+                f"{d},CM,{venue},STK,{key},{symbol},EQ,{p},{p + 1},{p - 1},{p},100"
+            )
+        file.write_text("\n".join(lines))
+        import_file(db, "eod", venue, file)
+        r = client.get(path, params={"exchange": venue}).json()
+        assert r["source"] == venue + " UDiFF EOD" and r["exchange"] == venue
+        assert r["source_timestamp"] == str(sessions[-1]) and r["received_timestamp"]
+        assert r["data_status"] == "HISTORICAL" and not r["abstained"]
+        assert r["sample_size"] == 100 and r["trend"] == expected
+        assert set(r["forecasts"]) == {"1D", "5D", "20D"}
+        assert all(f["direction"] == expected for f in r["forecasts"].values())
+    db.execute(
+        "update marketprism_coverage.daily set prices='{}' where isin=%s and exchange='NSE'",
+        (key,),
+    )
+    invalid = client.get(path + "?exchange=NSE")
+    assert invalid.status_code == 503 and invalid.json()["abstained"]
 
 
 @pytest.mark.parametrize("ex", ["NSE", "BSE"])

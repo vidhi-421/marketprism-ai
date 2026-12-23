@@ -67,6 +67,77 @@ python -m app.workers.coverage tags --as-of DATE /data/classifications.csv
 - GET /v1/securities/{isin}?source=archive includes each listing's source, date, receipt time, instrument key and EOD availability. The directory timestamp is the oldest listing snapshot in the page. Use venue metadata for precise provenance.
 - GET /v1/securities/{isin}/candles?source=archive&exchange=BSE&interval=1D&limit=60 returns up to 60 observed daily candles, oldest first, with optional inclusive start and end dates. HISTORICAL timestamps retain date precision. Unknown delay is null. A search with no matches returns an empty list. Missing listings, unavailable prices or invalid requested ranges return an explicit abstention.
 
+### Daily technical analysis and directional research
+
+Use the private bearer authentication above with
+`GET /v1/securities/{isin}/analysis?exchange=NSE` or `?exchange=BSE`.
+The only accepted source is `archive`. Import the matching master and a continuous
+series of final UDiFF files first. No database changes beyond the archive setup
+are required. This endpoint reads the latest 300 observations at most. It does
+not write predictions into the synthetic ledger. Existing DEMO routes, including
+`/forecast`, remain available for replay. Neither Qwen nor another language
+model supplies indicators, prices or forecasts.
+
+**Data checks.** Source verification relies on the operator obtaining authentic
+official files. The importer checks exchange and security identifiers and the API
+requires a matching master for the venue and ISIN. Files are not digitally
+authenticated by this service. The API revalidates OHLCV, timestamps, positive
+volume and chronological order. It abstains for fewer than 50 observations,
+gaps over five calendar days or absolute close-to-close moves over 30%. The latter
+can indicate an unadjusted corporate action. Smaller breaks and missing sessions
+may go undetected. No prices are filled or adjusted. Horizons count observed
+daily bars, not calendar days. Check file completeness against the exchange calendar.
+
+**Reading a response.** Expect HISTORICAL, exchange, symbol, source, trading
+date in source_timestamp, receipt and generation times, sample size and model
+version. Unknown delay is null. Missing or malformed data produces an abstention.
+If the last date is more than three calendar days old in India, historical
+features remain visible but every current forecast abstains. Check each
+`forecasts` entry independently. The overall abstained flag is true when none
+qualify. A direction is either up or down relative to the last observed close.
+There are no price targets, execution actions or promised returns.
+
+**Feature definitions for eod-momentum-v1**
+
+- Each evaluation uses the trailing 50 bars. RSI and ATR use 14-period Wilder smoothing.
+  MACD uses SMA-seeded 12/26 EMAs and a 9-period signal. Flat closes yield null RSI.
+  ATR percent is 100 times ATR divided by close.
+- Trend compares the 10- and 50-close averages, with a sideways band of half
+  an ATR. Support and resistance extend inward from 20-bar lows and highs by
+  half an ATR, capped at half the observed range.
+- VWAP is a 20-bar daily proxy weighted by volume using (high + low + close)/3.
+  It cannot reproduce intraday trade VWAP. Volume confirmation requires at least
+  1.5 times the mean volume of the preceding 20 bars.
+- Patterns describe the latest bar or sequence. Doji and Marubozu use body
+  fractions of at most 10% and at least 90% respectively. Pin Bar requires a
+  dominant wick of at least 60%. Hammer, Inverted Hammer and Shooting Star
+  also check prior direction and wick-to-body ratio. Bullish/Bearish Engulfing
+  and Harami compare opposite bodies. Inside Bar requires strict range containment.
+  Morning and Evening Stars require a small displaced middle body and reversal
+  past the initial body's midpoint. Patterns can overlap. Strength measures
+  geometry on a 0–1 scale. Pattern confidence blends 80% strength and 20%
+  volume evidence capped at the confirmation threshold. Both are descriptive.
+
+**Inference and evaluation.** Each of 1D, 5D and 20D requires a move of at
+least one quarter ATR over that lookback. Three of four checks must agree with
+its direction (trend, close versus VWAP, RSI above 55 or below 45, MACD versus
+signal). Zero ATR, undefined RSI and ATR at or above 10% suppress candidates.
+Patterns are reported separately. At each close, only already matured candidates
+of the same direction and horizon contribute to confidence, calculated as
+(hits + 1)/(observations + 2). At least 12 examples and a score of 0.60 are
+required. This is a smoothed historical frequency, not a calibrated probability.
+
+Walk-forward eligible counts all origins with a complete window and observed
+target. Evaluated counts only issued calls with a matured target. Unchanged
+closes count as misses. Accuracy is correct/evaluated or null without evaluations.
+These are overlapping retrospective simulations on the current archive, without
+point-in-time file arrival reconstruction. They do not establish future performance.
+
+Run `python -m pytest tests/test_technical.py tests/test_coverage.py` from backend.
+Set TEST_DATABASE_URL only to a disposable local PostgreSQL cluster to include
+the restricted-role integration test. Its synthetic fixtures stay in a rolled-back
+test transaction.
+
 ### Optional Upstox Analytics
 
 Use only a protected server-side UPSTOX_ANALYTICS_TOKEN with read permissions. No OAuth, accounts, orders or portfolio calls are implemented. Leave MARKET_DATA_PROVIDER in demo mode. Instrument file downloads are explicit, use the public asset host without authorization headers, and do not supply the official directory. Import the exchange master first. For each venue run one of:
