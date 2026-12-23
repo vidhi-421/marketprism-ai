@@ -11,12 +11,13 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.adapters.provider import configured, demo_mode
-from app.api import hooks, private
+from app.api import chat, hooks, private
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
 app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
+app.include_router(chat.router)
 app.include_router(private.router)
 app.include_router(hooks.router)
 
@@ -43,7 +44,11 @@ async def identify(request, call_next):
                 method=request.method,
                 status=response.status_code,
                 elapsed_ms=round(1000 * (monotonic() - start)),
-                data_status="DEMO" if demo_mode() else "UNAVAILABLE",
+                data_status=getattr(
+                    request.state,
+                    "chat_status",
+                    "DEMO" if demo_mode() else "UNAVAILABLE",
+                ),
             )
         )
     )
@@ -74,7 +79,7 @@ async def error(request, exc):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
-    allow_methods=["GET", "PUT", "DELETE"],
+    allow_methods=["GET", "PUT", "DELETE", "POST"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["X-Request-ID"],
 )

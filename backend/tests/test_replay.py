@@ -132,6 +132,24 @@ def test_database(monkeypatch):
             db.execute("select count(*) from marketprism.price_bars").fetchone()[0]
             == 134
         )
+        scoped.setenv("RESEARCH_CHAT_MODE", "demo")
+        chat = client.post("/v1/chat/research", json={"question": "market overview"})
+        assert chat.status_code == 200
+        with connect(url) as owner:
+            details = owner.execute(
+                "select details from marketprism.audit_events where request_id=%s",
+                (chat.json()["request_id"],),
+            ).fetchone()[0]
+            assert details["action"] == "research_chat"
+            assert set(details) == {
+                "action",
+                "request_id",
+                "data_status",
+                "locale",
+                "tool",
+                "reason",
+                "received_timestamp",
+            }
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(
