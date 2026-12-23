@@ -84,15 +84,18 @@ async def research(request: Request, item: Question):
             reason = "demo_only"
     elif (
         not getattr(request.state, "uid", None)
-        or not getenv("OPENAI_API_KEY")
-        or not getenv("RESEARCH_LLM_MODEL")
+        or nse.provider() not in {"ollama", "openai"}
+        or (
+            nse.provider() == "openai"
+            and (not getenv("OPENAI_API_KEY") or not getenv("RESEARCH_LLM_MODEL"))
+        )
     ):
         reason = "not_configured"
         code = 503
     else:
         try:
             async with (
-                asyncio.timeout(22),
+                asyncio.timeout(205 if nse.provider() == "ollama" else 22),
                 httpx.AsyncClient(timeout=7, trust_env=False) as client,
             ):
                 tool, args = await nse.select(

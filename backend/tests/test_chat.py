@@ -19,6 +19,7 @@ today = datetime.now(IST).date()
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setenv("RESEARCH_CHAT_MODE", "demo")
+    monkeypatch.delenv("RESEARCH_LLM_PROVIDER", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("RESEARCH_LLM_MODEL", raising=False)
 
@@ -66,7 +67,9 @@ def test_no_approval(monkeypatch):
 @pytest.mark.parametrize(
     "mode", ["ok", "timeout", "malformed", "unsupported", "wrong_symbol"]
 )
-def test_tool_path(mode, monkeypatch):
+@pytest.mark.parametrize("provider", ["ollama", "openai"])
+def test_tool_path(mode, monkeypatch, provider):
+    monkeypatch.setenv("RESEARCH_LLM_PROVIDER", provider)
     from app.api import private
 
     def identify(request):
@@ -74,13 +77,16 @@ def test_tool_path(mode, monkeypatch):
 
     monkeypatch.setattr(private, "identify", identify)
     monkeypatch.setenv("RESEARCH_CHAT_MODE", "nse")
-    monkeypatch.setenv("RESEARCH_LLM_MODEL", "test-model")
+    if provider == "openai":
+        monkeypatch.setenv("RESEARCH_LLM_MODEL", "test-model")
     # Network transport is entirely replaced. No credential is read or transmitted.
     monkeypatch.setattr(
         chat,
         "getenv",
         lambda key, default=None: (
-            True if key == "OPENAI_API_KEY" else __import__("os").getenv(key, default)
+            True
+            if key == "OPENAI_API_KEY" and provider == "openai"
+            else __import__("os").getenv(key, default)
         ),
     )
     calls = []
@@ -88,14 +94,36 @@ def test_tool_path(mode, monkeypatch):
     def handle(req):
         calls.append(req)
         data = json.loads(req.content)
-        if str(req.url) == nse.LLM:
-            assert data["store"] is False and data["tool_choice"] == "required"
+        if str(req.url) == (nse.LLM if provider == "openai" else nse.OLLAMA):
             plan = dict(
                 day=today.isoformat(),
                 symbols=["INFY" if mode == "wrong_symbol" else "TCS"],
                 months=1,
                 direction="",
             )
+            if provider == "ollama":
+                assert "authorization" not in req.headers
+                assert (
+                    data["model"] == "qwen3:4b"
+                    and not data["stream"]
+                    and not data["think"]
+                )
+                assert set(data["format"]["properties"]["tool"]["enum"]) == set(
+                    nse.TOOLS
+                )
+                plan["tool"] = (
+                    "force_gc" if mode == "unsupported" else "get_stock_history"
+                )
+                return httpx.Response(
+                    200,
+                    json=dict(
+                        model=data["model"],
+                        done=True,
+                        done_reason="stop",
+                        message=dict(content=json.dumps(plan)),
+                    ),
+                )
+            assert data["store"] is False and data["tool_choice"] == "required"
             fn = dict(
                 name="force_gc" if mode == "unsupported" else "get_stock_history",
                 arguments=json.dumps(plan),
@@ -198,3 +226,80 @@ def test_stale_and_false_rank():
             now,
             False,
         )
+
+
+@pytest.mark.parametrize("mode", ["offline", "invalid", "timeout", "abstain"])
+def test_local_failure_never_calls_cloud(mode, monkeypatch):
+    from app.api import private
+
+    monkeypatch.setattr(
+        private, "identify", lambda req: setattr(req.state, "uid", "test-user")
+    )
+    monkeypatch.setenv("RESEARCH_CHAT_MODE", "nse")
+    assert nse.provider() == "ollama"
+
+    async def respond(client, url, body, headers):
+        assert url == nse.OLLAMA and not headers
+        if mode == "timeout":
+            raise httpx.ReadTimeout("local")
+        if mode == "offline":
+            raise httpx.ConnectError("local")
+        content = (
+            json.dumps(
+                dict(
+                    tool="abstain",
+                    symbols=[],
+                    direction="",
+                    months=1,
+                    day=today.isoformat(),
+                )
+            )
+            if mode == "abstain"
+            else "not JSON"
+        )
+        return dict(
+            model=nse.LOCAL_MODEL,
+            done=True,
+            done_reason="stop",
+            message={"content": content},
+        ), {}
+
+    with (
+        patch.object(nse, "post", side_effect=respond) as post,
+        patch.object(nse, "fetch") as fetch,
+    ):
+        assert client.post(path, json=dict(question="buy TCS")).status_code == 403
+        post.assert_not_called()
+        r = client.post(path, json=dict(question="market overview"))
+        assert r.json()["abstained"] and r.json()["source_timestamp"] is None
+        post.assert_awaited_once()
+        fetch.assert_not_called()
+
+
+def test_local_schema_grounds_tickers():
+    assert (
+        nse.local_schema("Top losers today", None)["properties"]["symbols"]["maxItems"]
+        == 0
+    )
+    symbols = nse.local_schema("Compare TCS and INFY for 2 months", None)["properties"][
+        "symbols"
+    ]
+    assert symbols["items"]["enum"] == ["INFY", "TCS"]
+    assert nse.local_schema("price today", "TCS")["properties"]["symbols"]["items"][
+        "enum"
+    ] == ["TCS"]
+
+
+def test_unknown_provider_closed(monkeypatch):
+    from app.api import private
+
+    monkeypatch.setattr(
+        private, "identify", lambda req: setattr(req.state, "uid", "test-user")
+    )
+    monkeypatch.setenv("RESEARCH_CHAT_MODE", "nse")
+    monkeypatch.setenv("RESEARCH_LLM_PROVIDER", "unknown")
+    with patch.object(nse, "select") as select:
+        assert (
+            client.post(path, json={"question": "market overview"}).status_code == 503
+        )
+        select.assert_not_called()

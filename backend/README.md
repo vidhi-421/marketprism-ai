@@ -22,8 +22,17 @@ POST `/v1/chat/research` accepts a question (3–500 characters), optional NSE s
 
 The default DEMO mode works offline. Ask for a market overview to see synthetic directory coverage. Other requests abstain when verified data is unavailable. Setting the main provider to a live provider is neither necessary nor supported.
 
-For private NSE research, first approve the model, data permissions and transmission of question text to OpenAI. Set RESEARCH_CHAT_MODE=nse, RESEARCH_LLM_MODEL to the approved strict tool-calling model ID, OPENAI_API_KEY through protected server configuration and PRIVATE_USERS as described in DEPLOYMENT.md. The user needs a private bearer token. No new credentials or paid service are provisioned by this repository. An authenticated call may incur model charges. Keep the model key out of n8n, browsers, workers and Git.
+For private NSE research, configure PRIVATE_USERS as described in DEPLOYMENT.md and use a private bearer token. Set these environment variables before starting FastAPI on the same host as Ollama:
 
-The server requests one constrained Chat Completions tool call with storage disabled. It rejects unknown functions and unsupported symbol counts. Only validated arguments go to the two fixed NSE MCP hosts and the backend formats the explanation locally. No user identifier, raw question or provider result is written to chat audit metadata. With PostgreSQL this uses audit_events, otherwise structured server logs. Never submit secrets in questions.
+```dotenv
+RESEARCH_CHAT_MODE=nse
+RESEARCH_LLM_PROVIDER=ollama
+```
+
+Ollama is the default selector. The backend calls `http://localhost:11434/api/chat` with `qwen3:4b`, no API key, no streaming and a constrained JSON schema. Check that `ollama list` includes this model. In Docker, localhost refers to the container itself. Run FastAPI directly on the Ollama host for this configuration. The model gets the question and optional symbol. Its text is never returned as market data. Local inference has a 180-second read timeout for CPU cold starts and the full request has a 205-second inference and retrieval budget. An offline model, invalid plan or timeout causes abstention without retrying through a cloud provider. Set RESEARCH_CHAT_MODE=demo for the offline directory fallback.
+
+To opt into OpenAI instead, approve transmission of question text and possible model charges, then explicitly set RESEARCH_LLM_PROVIDER=openai, RESEARCH_LLM_MODEL to the approved strict tool-calling model and OPENAI_API_KEY through protected server configuration. OpenAI credentials alone do not select that provider. Storage is disabled on the Chat Completions request.
+
+Both providers use the same allowlist and symbol, date and argument checks. Only validated arguments go to the two fixed NSE MCP hosts and the backend formats the explanation locally. No user identifier, raw question or provider result is written to chat audit metadata. With PostgreSQL this uses audit_events, otherwise structured server logs. Never submit secrets in questions.
 
 Supported research includes the Nifty 50 overview, quotes, gainers or losers, turnover leaders, one-to-three-month history, comparison of two to five tickers, and trailing-year corporate actions. Use explicit NSE tickers and ISO dates. Market answers use NSE_DELAYED. Current-day data may be delayed by 1–3 minutes. The source timestamp retains the NSE trading date for daily data or ex-date for corporate actions, without inventing a time. Check abstained before displaying results. Unverified responses have no source timestamp. Trading requests return 403. Missing configuration and outages return 503. Timeouts return 504. Invalid or insufficient data returns an abstention. No order or delivery operation is available.
