@@ -3,6 +3,7 @@ services:
     build: ./backend
     environment:
       MARKET_DATA_PROVIDER:
+      UPSTOX_ANALYTICS_TOKEN:
       MARKET_DATA_API_KEY:
       SUPABASE_URL:
       PRIVATE_USERS:

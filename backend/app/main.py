@@ -60,6 +60,31 @@ async def identify(request, call_next):
 async def error(request, exc):
     status = getattr(exc, "status_code", 422)
     message = getattr(exc, "detail", "Invalid request parameter")
+    if request.url.path.startswith("/v1/securities") and (
+        request.url.path.endswith("/quote")
+        or request.query_params.get("source", "demo") != "demo"
+    ):
+        request.state.chat_status = "UNAVAILABLE"
+        return JSONResponse(
+            dict(
+                request_id=request.state.id,
+                source="Upstox Analytics"
+                if request.url.path.endswith("/quote")
+                or request.query_params.get("source") == "upstox"
+                else "Imported coverage",
+                data_status="UNAVAILABLE",
+                source_status="UNAVAILABLE",
+                available=False,
+                abstained=True,
+                reliability_status="ABSTAINED",
+                source_timestamp=None,
+                received_timestamp=None,
+                delay_seconds=None,
+                disclaimer="Research only. No verified data available.",
+                error=dict(code=f"HTTP_{status}", message=message),
+            ),
+            status_code=status,
+        )
     return JSONResponse(
         jsonable_encoder(
             reply(

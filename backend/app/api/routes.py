@@ -1,3 +1,4 @@
+from datetime import date
 from os import getenv
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -8,6 +9,7 @@ from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
 from app.models.bar import Exchange, Interval
 from app.schemas import Forecast, Research
+from app.services import coverage
 from app.services.gate import Checks, gate
 from app.services.history import daily, indicators
 from app.services.research import Horizon, Locale, baseline, explain
@@ -52,22 +54,37 @@ def lookup(security_id, master=None):
 
 @router.get("/v1/securities")
 def securities(
-    request: Request, sector: str | None = None, exchange: Exchange | None = None
+    request: Request,
+    sector: str | None = None,
+    exchange: Exchange | None = None,
+    industry: str | None = None,
+    market_cap: str | None = None,
+    index: str | None = None,
+    liquidity: str | None = None,
+    q: str | None = Query(None, max_length=100),
+    source: coverage.Directory = "demo",
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
 ):
-    MASTER, _ = store.snapshot()
+    filters = (exchange, q, sector, industry, market_cap, index, liquidity)
+    if source == "archive":
+        return coverage.directory(request, filters=filters, limit=limit, offset=offset)
+    master, _ = store.snapshot()
+    items = [i for i in master.values() if coverage.matches(i, *filters)]
     return reply(
         request,
-        securities=[
-            s
-            for s in MASTER.values()
-            if (not sector or s["sector"] == sector)
-            and (not exchange or exchange in s["listings"])
-        ],
+        securities=items[offset : offset + limit],
+        total=len(items),
+        offset=offset,
+        available=True,
+        delay_seconds=None,
     )
 
 
 @router.get("/v1/securities/{security_id}")
-def security(request: Request, security_id: str):
+def security(request: Request, security_id: str, source: coverage.Directory = "demo"):
+    if source == "archive":
+        return coverage.directory(request, isin=security_id.upper())
     return reply(request, security=lookup(security_id))
 
 
@@ -88,7 +105,24 @@ def candles(
     interval: Interval = "1D",
     exchange: Exchange = "NSE",
     limit: int = Query(1, ge=1, le=60),
+    source: coverage.Feed = "demo",
+    start: date | None = None,
+    end: date | None = None,
 ):
+    if source != "demo":
+        if interval != "1D":
+            raise HTTPException(422, "Imported coverage supports daily bars")
+        return coverage.market(
+            request,
+            security_id.upper(),
+            exchange,
+            source,
+            start=start,
+            end=end,
+            limit=limit,
+        )
+    if start or end:
+        raise HTTPException(422, "DEMO uses a frozen window")
     return reply(
         request,
         isin=security_id,
@@ -270,3 +304,8 @@ def automation_status(request: Request):
         summary=row[1],
         delivery_enabled=False,
     )
+
+
+@router.get("/v1/securities/{security_id}/quote")
+def quote(request: Request, security_id: str, exchange: Exchange = "NSE"):
+    return coverage.market(request, security_id.upper(), exchange, "upstox", quote=True)
