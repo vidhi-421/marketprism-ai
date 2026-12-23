@@ -11,7 +11,7 @@ from app.adapters import upstox
 from app.db.store import connection
 
 
-def replace_master(db, venue, items, as_of, source):
+def replace_master(db, venue, items, as_of, source, *, received=None):
     if not as_of or as_of > ex.today():
         raise ValueError("Provide the actual master publication date")
     listings = {}
@@ -50,7 +50,7 @@ def replace_master(db, venue, items, as_of, source):
     if newest and newest > as_of:
         raise ValueError("Older master snapshot")
     db.execute("delete from marketprism_coverage.listings where exchange=%s", (venue,))
-    received = datetime.now(UTC)
+    received = received or datetime.now(UTC)
     with db.cursor() as cur:
         cur.executemany(
             "insert into marketprism_coverage.listings values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
@@ -113,24 +113,27 @@ def import_file(db, kind, venue, path, as_of=None):
             return len(batch)
         if kind != "eod":
             raise ValueError
-        batch = []
-        for row in rows:
-            result = ex.eod(row, venue)
-            if result:
-                isin, exchange, day, symbol, prices = result
-                batch.append((isin, exchange, day, symbol, Jsonb(prices), received))
-        if not batch:
-            raise ValueError("No eligible bars")
-        with db.cursor() as cur:
-            cur.executemany(
-                """insert into marketprism_coverage.daily as d values(%s,%s,%s,%s,%s,%s)
+        return append_daily(db, (ex.eod(row, venue) for row in rows), received)
+
+
+def append_daily(db, observations, received):
+    batch = []
+    for result in observations:
+        if result:
+            isin, exchange, day, symbol, prices = result
+            batch.append((isin, exchange, day, symbol, Jsonb(prices), received))
+    if not batch:
+        raise ValueError("No eligible bars")
+    with db.cursor() as cur:
+        cur.executemany(
+            """insert into marketprism_coverage.daily as d values(%s,%s,%s,%s,%s,%s)
     on conflict (isin,exchange,day) do update set symbol=d.symbol
     where d.prices=excluded.prices and d.symbol=excluded.symbol""",
-                batch,
-            )
-            if cur.rowcount != len(batch):
-                raise ValueError("Conflicting EOD revision")
-        return len(batch)
+            batch,
+        )
+        if cur.rowcount != len(batch):
+            raise ValueError("Conflicting EOD revision")
+    return len(batch)
 
 
 def main():

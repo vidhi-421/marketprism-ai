@@ -61,6 +61,57 @@ python -m app.workers.coverage tags --as-of DATE /data/classifications.csv
 - Optional classifications CSV columns are ISIN, sector, industry, market_cap, indices, liquidity, source. Use pipe-separated index names, named market-cap and liquidity categories, and a source attribution per row. Missing classifications remain null. No classification is inferred from prices. Tags take precedence over explicit BSE fields.
 - ISIN identifies the security. A single ISIN has one directory entry with separate venue records. Different share classes with distinct ISINs remain distinct even when issuer names match. NSE supplies the display name when present. Historical rows retain their own symbols. Only securities in a currently imported master are searchable.
 
+### Optional authorized NSE retrieval
+
+NSE publishes an [equity master](https://www.nseindia.com/market-data/securities-available-for-trading)
+and [final CM UDiFF reports](https://www.nseindia.com/all-reports). The
+[website terms](https://www.nseindia.com/static/nse-terms-of-use) restrict automated
+collection and simulation. Public visibility alone does not authorize this job.
+Leave `NSE_ARCHIVE_AUTHORIZED` unset unless you have separate permission for
+automated access to these archive files, storage and the intended research
+uses, including replay. The switch records an operator decision and confers no
+rights. Keep BSE on the authorized local-file path, including after HTTP 406.
+Never use an alternate host to circumvent denial.
+
+From backend, run `python -m app.workers.nse install` once after coverage setup
+with the archive owner, on the same protected database as the file importer.
+This optional extension adds owner-only RLS tables for receipts and a shared
+request gate. Include them in archive backups. Use the isolated archive import
+job, never the web server or the DEMO worker, for these commands.
+
+Only when authorized, set `NSE_ARCHIVE_AUTHORIZED=true` in that job's environment
+and schedule the following separate commands on permitted reporting days.
+
+```sh
+python -m app.workers.nse master
+python -m app.workers.nse eod
+```
+
+For example, run the master at 17:00 IST and daily EOD at 17:15 IST before
+the 18:30 scan. No schedule is installed automatically. EOD defaults to the
+current Indian date after 16:30 IST. Use `--day YYYY-MM-DD` for one completed
+historical session. Holidays, missing reports and invalid files abstain with
+nonzero status. No previous session is silently substituted. An optional
+`--sha256` accepts a trusted lowercase 64-character digest of the original file.
+
+- One HTTPS GET per run at most, one attempt per five minutes per database,
+  no redirects or external fallback, 10-second I/O timeout and 30 seconds overall.
+  Denials and throttling extend the cooldown to at least an hour. Stop the
+  schedule on access denial and review permissions. Honor longer provider limits.
+- Validation checks the ZIP member, size, CRC, CSV schema, exchange, session,
+  unique eligible ISINs and OHLCV. Safety limits are 8 MiB transferred, 32 MiB
+  expanded, at least 1,000 eligible securities and at most 5% master shrinkage.
+  Review legitimate format or universe changes manually.
+- Successful output is HISTORICAL. EOD uses the verified session date. The
+  master uses the server's Last-Modified date in India and requires a timestamp
+  no older than seven days. Each receipt includes the URL, SHA-256, source day,
+  Last-Modified when available, UTC receipt time and accepted count. The digest
+  supports deduplication and comparison, not publisher authentication.
+- A recorded EOD session returns the existing receipt without a new download.
+  A same-day master with identical bytes is a no-op. Conflicting digests or
+  price revisions abstain. Archive writes and receipt insertion commit together.
+  A failed request still consumes its rate-limit slot.
+
 ### Private API
 
 - GET /v1/securities?source=archive&q=500325 searches both venue names, symbols, BSE code and ISIN. Optional filters are exchange (NSE or BSE), sector, industry, market_cap, index and liquidity. Filters combine with AND and match categories case-insensitively. Pagination uses offset and limit (1–500). Filtering by venue preserves both listings on matched securities.
