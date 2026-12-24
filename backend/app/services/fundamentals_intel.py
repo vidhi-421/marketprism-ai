@@ -186,7 +186,13 @@ def event_study_car(
     pre: int = 2,
     post: int = 5,
 ) -> dict:
-    """Mean-adjusted abnormal return event study with strict pre-event estimation window."""
+    """Mean-adjusted abnormal return event study with strict pre-event estimation window.
+
+    Reports Student-t p-value (df = est_window - 1) and flags event-induced
+    volatility jumps (>1.5x) that invalidate constant-variance assumptions.
+    """
+    from scipy.stats import t as student_t
+
     est_end = event_index - pre
     est_start = est_end - est_window
     win_end = event_index + post + 1
@@ -200,17 +206,26 @@ def event_study_car(
     window = returns[est_end:win_end]
     ars = [r - expected_r for r in window]
     car = sum(ars)
+    df = len(estimation) - 1
     t_stat = car / (sigma * sqrt(len(window)))
+    p_val = float(2.0 * student_t.sf(abs(t_stat), df))
+    ev_sigma = stdev(window) if len(window) >= 2 else 0.0
+    vol_ratio = ev_sigma / sigma if sigma > 0 else None
+    var_warning = vol_ratio is not None and vol_ratio > 1.5
     return dict(
         abstained=False,
         estimation_samples=len(estimation),
+        degrees_of_freedom=df,
         expected_daily_return=expected_r,
         window_length=len(window),
         abnormal_returns=ars,
         car=car,
         t_stat=t_stat,
-        statistically_notable=abs(t_stat) >= 2.0,
-        disclaimer="Statistical association only; does not establish causation.",
+        p_value=p_val,
+        event_vol_ratio=vol_ratio,
+        variance_shift_warning=var_warning,
+        statistically_notable=abs(t_stat) >= 2.0 and not var_warning,
+        disclaimer="Statistical association only; does not establish causation or handle cross-sectional clustering.",
     )
 
 

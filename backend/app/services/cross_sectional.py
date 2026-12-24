@@ -75,14 +75,29 @@ def survivorship_audit(listings: list[dict]) -> dict:
     )
 
 
-def haar_wavelet_features(values: list[float] | np.ndarray) -> dict:
-    """Causal 2-level orthogonal Haar DWT energy features (zero extra dependencies)."""
+def haar_wavelet_features(
+    values: list[float] | np.ndarray,
+    *,
+    window: int | None = None,
+) -> dict:
+    """Causal 2-level orthogonal Haar DWT energy features (zero extra dependencies).
+
+    Pass a fixed power-of-2 `window` (e.g., 16, 32, 64) for scale-consistent rolling use.
+    """
     x = np.asarray(values, dtype=float)
-    if len(x) < 8 or not np.isfinite(x).all():
-        return dict(abstained=True, reason="insufficient_history")
-    # Use trailing power-of-two length (no padding distortion or look-ahead)
-    m = 1 << (len(x).bit_length() - 1)
-    seg = x[-m:]
+    if window is not None:
+        if window < 8 or (window & (window - 1)) != 0:
+            raise ValueError("window must be a power of 2 >= 8")
+        if len(x) < window or not np.isfinite(x[-window:]).all():
+            return dict(abstained=True, reason="insufficient_history")
+        seg = x[-window:]
+        m = window
+    else:
+        if len(x) < 8 or not np.isfinite(x).all():
+            return dict(abstained=True, reason="insufficient_history")
+        # Use trailing power-of-two length (no padding distortion or look-ahead)
+        m = 1 << (len(x).bit_length() - 1)
+        seg = x[-m:]
     inv_sqrt2 = 1.0 / sqrt(2.0)
     a1 = (seg[0::2] + seg[1::2]) * inv_sqrt2
     d1 = (seg[0::2] - seg[1::2]) * inv_sqrt2

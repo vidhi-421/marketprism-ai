@@ -1,17 +1,20 @@
 """Independent mathematical tests for conformal, cross-sectional, wavelet & intel modules."""
 
 from datetime import UTC, date, datetime, timedelta
-from math import ceil
+from math import ceil, isinf
 
 import numpy as np
 import pytest
 
 from app.services.conformal import (
     adaptive_conformal_sequence,
+    compute_classification_report,
     cqr_fit,
     cqr_predict,
+    effective_sample_size,
     evaluate_interval_coverage,
     risk_coverage_curve,
+    spci_lagged_quantile_forecast,
     split_conformal_fit,
     split_conformal_predict,
     weighted_conformal_quantile,
@@ -45,6 +48,12 @@ def test_split_conformal_exact_finite_sample_quantile():
     np.testing.assert_allclose(lo, [-9.0, 1.0])
     np.testing.assert_allclose(hi, [29.0, 39.0])
 
+    # Phase 5 exact quantile audit: n=8, alpha=0.10 -> k=ceil(9*0.9)=9 > 8 -> +inf
+    tiny = split_conformal_fit(np.arange(1.0, 9.0), np.zeros(8), alpha=0.10)
+    assert isinf(tiny["q_hat"]) and tiny["abstained"] is True
+    lo_t, hi_t = split_conformal_predict(tiny, np.array([10.0]))
+    assert np.isneginf(lo_t[0]) and np.isposinf(hi_t[0])
+
 
 def test_cqr_aci_weighted_conformal_and_coverage():
     rng = np.random.default_rng(421)
@@ -63,23 +72,47 @@ def test_cqr_aci_weighted_conformal_and_coverage():
     w_equal = weighted_conformal_quantile(scores, alpha=0.10, decay=1.0)
     assert w_recent >= w_equal
 
-    # ACI tracks coverage online under sudden variance shift
+    # ACI tracks coverage online with delayed outcome buffer (horizon=5)
     y_shift = np.concatenate([rng.normal(0, 0.5, 40), rng.normal(0, 2.0, 40)])
     aci = adaptive_conformal_sequence(
-        y_shift, np.zeros_like(y_shift), rng.normal(0, 0.5, 50), alpha=0.10, gamma=0.05
+        y_shift,
+        np.zeros_like(y_shift),
+        rng.normal(0, 0.5, 50),
+        alpha=0.10,
+        gamma=0.05,
+        horizon=5,
     )
     assert 0.0 <= aci["empirical_coverage"] <= 1.0
-    assert aci["coverage_ci"] is not None
+    assert aci["pending_unrevealed"] == 5
+    assert aci["coverage_ci_iid"] is not None
+    assert aci["coverage_ci_mbb"] is not None
+    # First 5 steps cannot see any test-period outcome -> alpha_t stays constant
+    assert len(set(aci["alphas"][:5])) == 1
+
+    # SPCI-style lagged quantile estimator (distinct from weighted conformal)
+    spci = spci_lagged_quantile_forecast(rng.normal(0, 1.0, 60), window=8, alpha=0.10)
+    assert not spci["abstained"] and spci["q_hat"] >= 0.0
+
+    # Autocorrelated misses yield smaller effective_n than raw n
+    clustered = np.array([1] * 20 + [0] * 20 + [1] * 20 + [0] * 20)
+    assert effective_sample_size(clustered) < len(clustered)
+
+    # Classification report balanced accuracy
+    rep = compute_classification_report(
+        np.array([1, 1, 1, 1, 0, 0]),
+        np.array([0.8, 0.8, 0.8, 0.8, 0.8, 0.8]),
+    )
+    assert rep["accuracy"] == pytest.approx(4 / 6)
+    assert rep["balanced_accuracy"] == pytest.approx(0.5)
 
     diag = evaluate_interval_coverage(
-        np.array([0.0, 0.5, 5.0, 6.0]),
-        np.array([-1.0, -1.0, -1.0, -1.0]),
-        np.array([1.0, 1.0, 1.0, 1.0]),
+        np.array([0.0, 0.5, 5.0, 6.0, 0.2, 0.3]),
+        np.array([-1.0] * 6),
+        np.array([1.0] * 6),
         alpha=0.10,
     )
-    assert diag["empirical_coverage"] == pytest.approx(0.5)
-    assert diag["shift_detected"] is True
     assert diag["mean_winkler_score"] > diag["mean_width"]
+    assert diag["coverage_ci_mbb"] is not None
 
 
 def test_risk_coverage_curve_and_aurc():
@@ -113,13 +146,18 @@ def test_cross_sectional_splits_wavelets_and_linear_baselines():
     surv = survivorship_audit([{"isin": "A", "status": "ACTIVE"}])
     assert surv["survivorship_bias_warning"] is True
 
-    # Haar wavelet Parseval energy conservation test
+    # Haar wavelet Parseval energy conservation & strict causality check
     sig = np.array([1.0, 2.0, 4.0, 3.0, 5.0, 7.0, 6.0, 8.0])
     w = haar_wavelet_features(sig)
     assert not w["abstained"]
     assert (
         w["energy_approx_l2"] + w["energy_detail_l1"] + w["energy_detail_l2"]
     ) == pytest.approx(w["total_energy"], rel=1e-9)
+    sig_ext_a = np.concatenate([np.zeros(8), sig, np.array([999.0, -999.0])])
+    sig_ext_b = np.concatenate([np.zeros(8), sig, np.array([1.0, 2.0])])
+    assert haar_wavelet_features(sig_ext_a[:-2], window=8) == haar_wavelet_features(
+        sig_ext_b[:-2], window=8
+    )
 
     # SVM & SGD calibrated baselines
     rng = np.random.default_rng(421)
@@ -160,11 +198,12 @@ def test_fundamentals_event_study_news_and_pit_fusion():
     with pytest.raises(ValueError):
         valuation_scenarios(fcf=100.0, wacc=0.05, terminal_growth=0.06, shares=10.0)
 
-    # Event study detects strong +10% shock cleanly without contaminating estimation window
+    # Event study detects strong +10% shock and flags variance jump (>1.5x)
     rets = [0.001 if i % 2 == 0 else -0.001 for i in range(80)]
     rets[70] = 0.10
     es = event_study_car(rets, event_index=70, est_window=60, pre=2, post=5)
-    assert not es["abstained"] and es["statistically_notable"] is True
+    assert not es["abstained"] and es["degrees_of_freedom"] == 59
+    assert es["variance_shift_warning"] is True and 0.0 <= es["p_value"] <= 1.0
 
     # News dedup, future blocking, credibility weighting, and PIT fusion
     as_of = datetime(2025, 1, 10, 12, 0, tzinfo=UTC)

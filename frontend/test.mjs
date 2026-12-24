@@ -166,7 +166,7 @@ import {
   windowSummary,
   normalizedSeries,
 } from "./src/chart.js";
-import { trendBadge, statusKind, explainReason, fixedNum } from "./src/model.js";
+import { trendBadge, statusKind, explainReason, fixedNum, displayStatusLabel } from "./src/model.js";
 import { mlMetricsRows } from "./src/ml.js";
 
 test("technical overlay helpers compute accurate values on verified bars", () => {
@@ -217,6 +217,11 @@ test("trend badges, status normalization, and bilingual abstention reasons", () 
   assert.equal(trendBadge("unknown"), null);
   assert.equal(statusKind("HISTORICAL", true), "STALE");
   assert.equal(statusKind("weird"), "UNAVAILABLE");
+  assert.equal(displayStatusLabel("HISTORICAL"), "REAL HISTORICAL DATA");
+  assert.equal(displayStatusLabel("DEMO"), "DEMO DATA");
+  assert.equal(displayStatusLabel("HISTORICAL", { stale: true }), "STALE DATA");
+  assert.equal(displayStatusLabel("HISTORICAL", { experimental: true }), "EXPERIMENTAL MODEL");
+  assert.equal(displayStatusLabel("HISTORICAL", { insufficient: true }), "INSUFFICIENT EVIDENCE");
   assert.match(explainReason("feature_drift", "english"), /drift limit/i);
   assert.match(explainReason("feature_drift", "hinglish"), /training data/i);
   assert.equal(fixedNum(0.123456, 3), "0.123");

@@ -59,6 +59,15 @@ export function statusKind(status, stale = false) {
     return value;
   return "UNAVAILABLE";
 }
+export function displayStatusLabel(status, { stale = false, experimental = false, insufficient = false } = {}) {
+  if (experimental) return "EXPERIMENTAL MODEL";
+  if (insufficient) return "INSUFFICIENT EVIDENCE";
+  const kind = statusKind(status, stale);
+  if (kind === "HISTORICAL") return "REAL HISTORICAL DATA";
+  if (kind === "DEMO") return "DEMO DATA";
+  if (kind === "STALE") return "STALE DATA";
+  return kind;
+}
 const reasonCopy = {
   baseline_not_beaten: [
     "Model did not beat the baseline frequency and persistence checks on validation or holdout.",
