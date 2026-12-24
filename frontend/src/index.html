@@ -230,7 +230,14 @@
                   disabled
                   title="Intraday 15m requires authorized minute feed and backend endpoint"
                 >
-                  15m
+                  15m</button
+                ><button
+                  type="button"
+                  data-intraday="30m"
+                  disabled
+                  title="Intraday 30m requires authorized minute feed and backend endpoint"
+                >
+                  30m
                 </button>
               </div>
               <div
@@ -273,7 +280,7 @@
                 </button>
               </div>
               <small id="intradayNote"
-                >Intraday 1m/5m/15m disabled · Requires authorized feed</small
+                >Intraday 1m/5m/15m/30m disabled · Requires authorized feed</small
               >
             </div>
             <div id="windowStats" class="window-stats" hidden></div>
@@ -345,6 +352,11 @@
               20D, 60D) and evaluation metrics.
             </p>
           </div>
+          <div class="heading" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--edge-soft)">
+            <h3>Quantitative Analytics &amp; Target-Arrival Scenarios</h3>
+            <span id="quantBadge" class="badge" data-status="UNAVAILABLE">Unavailable</span>
+          </div>
+          <div id="quantContent" aria-live="polite"></div>
         </section>
         <div class="grid">
           <section id="scanner">

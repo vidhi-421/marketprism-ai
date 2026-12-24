@@ -62,3 +62,18 @@ Import the six files individually into a private test workspace and keep them in
 Restore into an empty isolated target with matching NOLOGIN groups. For a different owner use --no-owner and review the restored ACLs. Where roles are unavailable use --no-acl and reapply reviewed grants before starting any API. Compare migration version/checksum pairs, counts of demo_predictions and demo_results, and the most recent worker slot with the backup manifest. Check the database monitor, readiness and reliability. Verify a repeated evaluation adds no rows for already evaluated predictions. A schema-only backup omits other application schemas, database roles and Supabase Auth.
 
 Before import, run `node tests/workflows.mjs` from backend. Require six OK results. In a private n8n workspace use Import from File on each backend/n8n JSON. Keep the workflows inactive, leave credentials empty and use Manual only. Inspect Preview for DEMO, consent=false, sent=false, delivery_enabled=false and whatsapp_enabled=false. Repeated manual runs share the same per-event fallback key. Never attach send, HTTP or messaging nodes to these previews.
+
+## Phase 3 manual rollout checklist
+
+- **Additional migration**: After base migrations and `008_internal_rls.sql`, apply `backend/app/db/009_notifications.sql` once on a staging database first (adds RLS-protected `notification_profiles` and append-only `notification_receipts` with `spend_limit_inr = 0` and `live_delivered = false`).
+- **Authorized historical data batch inspection**: Use `app.services.history_pipeline.scan_dataset_directory(...)` with a dedicated checkpoint JSON and explicit `source_label` / `license_note` before running `python -m app.workers.coverage` and `python -m app.workers.intelligence`. Re-running skips identical SHA-256 files and quarantines invalid rows without inserting synthetic records.
+- **Orchestrator dry run**: From `backend`, run `python -m app.workers.cycle --dry-run` to inspect ordered research stages without writing to the database or activating delivery.
+- **Phase 3 n8n blueprints**: Validate with `node tests/phase3_workflows.mjs` from `backend` (six OK results under `backend/n8n/phase3-specs/`). Keep all workflows inactive until explicit approval and secret configuration.
+- **Mock WhatsApp / Kapso webhook testing**: Configure `WHATSAPP_VERIFY_TOKEN` only in backend secrets when verifying signed mock webhook payloads (`POST /v1/notifications/webhook/mock` checks HMAC-SHA256 via `X-Hub-Signature-256` or `X-Kapso-Signature`). Keep `delivery_enabled=false` and `whatsapp_enabled=false` until live provider approval and approved templates are in place.
+- **Production checklist**:
+  1. Confirm TLS, `APP_ENV=production`, `PRIVATE_USERS`, and `HOOK_USERS` are configured via secret manager.
+  2. Back up PostgreSQL and verify restore into a disposable database before applying migrations.
+  3. Confirm `ADAPTION_ENABLED=false`, `UPSTOX_ANALYTICS_TOKEN` unset (until final stage), and `QUANT_IMPORT_AUTHORIZED=false` outside explicit import windows.
+  4. Verify `GET /health`, `GET /ready`, `GET /v1/reliability/status`, `GET /v1/monitor/database`, and `GET /v1/monitor/automation`.
+  5. Confirm both GitHub Actions workflows (`Frontend` and `Backend`) pass on the target commit SHA.
+

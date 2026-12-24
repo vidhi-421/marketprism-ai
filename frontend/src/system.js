@@ -93,6 +93,30 @@ export function SystemPanel(host, badge, api) {
       }
       details.append(wfGrid);
       host.append(details);
+
+      const p3 = document.createElement("details");
+      p3.append(
+        node("summary", "Phase 3 workflow blueprints (6 inactive · spend limit ₹0)"),
+      );
+      const p3Grid = node("div", "", "workflow-grid");
+      for (const [slug, title, mode] of [
+        ["scheduled-eod-import", "Authorized EOD import", "18:30 IST · Mon–Fri (inactive)"],
+        ["research-indicators-refresh", "Indicators & sector research", "19:00 IST · Mon–Fri (inactive)"],
+        ["drift-retrain-request", "Drift & retrain request", "19:30 IST · Mon–Fri (inactive)"],
+        ["mutual-fund-nav-update", "Mutual fund NAV validation", "21:00 IST · Mon–Fri (inactive)"],
+        ["weekly-research-report", "Weekly research summary", "10:00 IST · Sat (inactive)"],
+        ["monthly-financial-summary", "Monthly financial summary", "10:00 IST · 1st (inactive)"],
+      ]) {
+        const item = node("div", "", "workflow-item");
+        const state = node("span", "BLUEPRINT", "badge plain");
+        state.dataset.status = "DEMO";
+        const top = node("div", "", "heading");
+        top.append(node("strong", title), state);
+        item.append(top, node("small", slug + ".json"), node("small", mode));
+        p3Grid.append(item);
+      }
+      p3.append(p3Grid);
+      host.append(p3);
     } catch {
       setBadge(badge, "ERROR", "Unavailable");
       host.replaceChildren(

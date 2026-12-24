@@ -9,43 +9,34 @@ Updated: 2026-12-24 · Branch: `main` · Starting checkpoint: `a6e6e2cc48a8161d0
 - `BLOCKED` — Requires unavailable licensed data, credentials, permissions, or infrastructure.
 - `NOT TESTED` — Implemented but not yet executed.
 
-## 1. Initial Audit Snapshot (Verified Directly in Code)
+## 1. Phase 3 Implementation Summary
 
-| Component | Baseline Status | Notes |
+| Module | Status | Evidence |
 |---|---|---|
-| FastAPI backend, auth, CORS, rate limiting | PASS | Verified `ruff`, `pytest`, live DEMO server. |
-| PostgreSQL / Supabase migrations + RLS | PASS | Verified via `backend-ci.yml` (`migrations` & `tests` jobs) and live DEMO DB (`connected`, `migrations: verified`). |
-| Historical EOD ingestion (`exchanges.py`, `workers/coverage.py`) | PARTIAL | CSV/ZIP/UDiFF, ISIN checksum, advisory locks exist; needs batch directory runner, quarantine report, optional SME/non-EQ series flag, checksum/license metadata, missing-session calendar helper. |
-| Technical indicators (`technical.py`, `candlesticks.py`) | PARTIAL | RSI14, MACD, ATR14, VWAP20 proxy, SMA20, EMA20, Bollinger, drawdown, 12 patterns exist; missing WMA, ADX, ROC, Stochastic, OBV, Vol SMA, annualized volatility, downside deviation, breakout/breakdown, correlation, covariance, beta, sector-relative strength, Sharpe, Sortino, Historical VaR, Expected Shortfall, Monte Carlo, target-arrival first-passage analysis. |
-| ML pipeline (`quant.py`, `releases.py`, `workers/intelligence.py`) | PASS (pipeline) / BLOCKED (real data) | `daily-purged-v2` with purged chronological splits, Logistic/RF/XGBoost/LightGBM vs baselines, calibration, drift `z`, promotion/rollback gates, append-only outcomes. Zero authorized historical archive files in checkout. |
-| Intraday processing (`intraday.py`) | PARTIAL / BLOCKED (live feed) | Evaluation-only `1m`, `5m`, `15m` with IST calendar exist; add `30m` interval support while keeping live intraday disabled until authorized minute feed exists. |
-| Prediction output contract (`forecast_view.py`) | PARTIAL | Raw registry JSON exists; add unified rich forecast envelope (INR move, price range, consistent up/down probs, expiry, freshness, factors, abstention reason). |
-| Mutual-fund analytics (`nav.py`, `adapters/funds.py`, `workers/funds.py`) | PARTIAL | AMFI `.txt`/CSV/ZIP, CAGR, benchmark CAGR, rolling 1Y, volatility, max drawdown, SIP simulation exist; add lump-sum simulation and goal-based comparison. |
-| Market-wide research orchestrator (`workers/cycle.py`, `services/pipeline.py`) | PARTIAL | `schedule.py` (DEMO), `research.py` (scan/monitor), `intelligence.py` (`cycle`) exist; add unified checkpointed batch orchestrator + sector summary aggregator with bounded retry/backoff and rate limiting. |
-| n8n workflows (`backend/n8n/*.json`) | PASS (6 inactive previews) | Six inactive previews validated by `test_automation.py` & `workflows.mjs`. Add Phase 3 inactive blueprints under `backend/n8n/phase3-specs/` without breaking locked base previews. |
-| Multi-user WhatsApp / Kapso architecture | PARTIAL (missing) | Only boolean `consent` + `dry_run` hook events exist; add mock transport, multi-user preferences (language, categories, preferred time, quiet hours, unsubscribe/revoke, spending caps, templates), HMAC webhook verification, delivery receipt state machine, shared-research fan-out, RLS migration `009_notifications.sql`. Keep live delivery disabled. |
-| Ollama & Adaption AI explanations | PASS | Local Ollama default, Adaption disabled by default, zero private profile exposure. |
-| Cocktail AI frontend (`frontend/`) | PASS | Phase 2 completed (`#6E9ECC`, `#D1D5DB`, Poppins, Inter, light/dark, glassmorphism, watchlist, ML dashboard, funds, disclosures, reliability). Needs integration of Phase 3 quant analytics, target-arrival, forecast card, and notification preferences. |
-| Upstox integration | BLOCKED (final stage only) | Preserved untouched, inactive by policy. |
-| Production hosting / live messaging | BLOCKED (manual only) | Docker, Compose, env templates, `DEPLOYMENT.md` maintained; no deployment or live delivery performed. |
+| **A. Repository audit & checkpoint** | PASS | `PHASE3_STATUS.md` created and maintained; existing `frontend/src/risk.js` formatting diff preserved untouched. |
+| **B. Historical market data pipeline** (`history_pipeline.py`, `test_history_pipeline.py`) | PASS (pipeline) / BLOCKED (real files) | Incremental SHA-256 checkpointing, quarantine reports, duplicate/conflict detection, missing-session calendar validation, optional NSE SME/BE & delisted flags, synthetic provenance rejection. Zero real licensed files in checkout. |
+| **C. Quantitative research engine** (`analytics.py`, `test_analytics.py`) | PASS | WMA, ADX (`+DI`/`-DI`), ROC, Stochastic (`%K`/`%D`), OBV, Volume SMA, Breakout/Breakdown (no look-ahead), annualized vol, downside deviation, Sharpe, Sortino (documented assumptions), Historical VaR/ES, covariance/correlation/beta/relative strength, seeded Monte Carlo (`SCENARIO_ONLY`), empirical + MC target-arrival first-passage analysis. |
+| **D. ML feature engineering & training** (`quant.py`, `test_quant.py`) | PASS (fixture smoke) / BLOCKED (real data) | Verified locally with `scikit-learn`, `xgboost`, `lightgbm`: purged chronological splits, calibration, feature importance, drift `z`, SHA-256 model persistence, no-future-leakage. Fixture results are NOT real-market metrics. |
+| **E. Prediction engine & `30m` intraday eval** (`forecast_view.py`, `intraday.py`, `api/analytics.py`) | PASS (daily contract + eval-only intraday) / BLOCKED (live intraday) | Unified forecast card with INR move, price range, consistent `probability_up + probability_down == 1`, expiry, freshness, factors, abstention reasons. `intraday.py` extended to evaluation-only `1/5/15/30m`; live intraday disabled. |
+| **F. Mutual-fund analytics** (`nav.py`, `api/intelligence.py`, `funds.js`) | PASS (pipeline) / BLOCKED (real AMFI feed) | Added optional lump-sum simulation alongside existing CAGR, benchmark CAGR, rolling 1Y, volatility, max drawdown, SIP simulation. |
+| **G. Market-wide research orchestrator** (`pipeline.py`, `workers/cycle.py`) | PASS | Ordered 11-stage runner with idempotent job keys, rate limiting, bounded retry/backoff, checkpointing, failure isolation, sector summary aggregator, `--dry-run` CLI. |
+| **H. Multi-user n8n & mock WhatsApp/Kapso** (`whatsapp.py`, `notifications.py`, `009_notifications.sql`, `api/notifications.py`, `n8n/phase3-specs/`) | PASS (mock/inactive) / BLOCKED (live messaging) | Mock transport (`live_enabled=False`), approved template allowlist, quiet hours (`Asia/Kolkata`), HMAC-SHA256 webhook signature verification, consent revocation/unsubscribe, shared-research fan-out, spend cap `₹0`, phone masking, RLS migration `009_notifications.sql`, 6 inactive Phase 3 n8n blueprints (`tests/phase3_workflows.mjs`). |
+| **I. Frontend integration** (`quant.js`, `watchlist.js`, `funds.js`, `system.js`, `index.html`, `app.js`, `build.mjs`) | PASS | Connected quant analytics, forecast card, target-arrival scenario calculator, disabled `30m` intraday control, mock notification language/consent/revoke UI, lump-sum NAV input, Phase 3 n8n blueprint list. Preserved Cocktail AI theme (`#6E9ECC`, `#D1D5DB`, Poppins, Inter, light/dark, glassmorphism). |
+| **J. Security, regression & CI** | PASS | `ruff`, `ruff format`, `pytest` (including ML fixture tests locally and Postgres 16 in CI), `detect-secrets`, `workflows.mjs`, `phase3_workflows.mjs`, `npm test` (16/16), `npm run build`, Playwright desktop/tablet/mobile smoke tests. |
+| **K. Documentation & Upstox/Hosting policy** | PASS / BLOCKED (manual final stage) | `DEPLOYMENT.md` updated with Phase 3 manual rollout checklist; Upstox untouched, no cloud deployment, no paid APIs, no live messaging. |
 
-## 2. External Blockers
+## 2. External Blockers (Manual Final Stage)
 
-1. No licensed NSE/BSE security master, historical UDiFF EOD, corporate-action factors, or sector index files exist in the checkout (`REAL-DATA TRAINING: BLOCKED`).
-2. No authorized AMFI / verified mutual-fund snapshot is bundled (`LIVE FUND DATA: BLOCKED`).
-3. No licensed minute-level feed or Upstox token is active (`LIVE INDICES & INTRADAY: BLOCKED`).
-4. No Kapso / WhatsApp credentials exist; live messaging stays strictly disabled (`LIVE MESSAGING: BLOCKED`).
-5. No disposable local PostgreSQL server is installed in this Windows workspace (`LOCAL PG TESTS: run in GitHub Actions CI Postgres 16`).
+1. Licensed NSE/BSE master, classifications, corporate-action factors, sector index history, and EOD UDiFF datasets (required for real-data ML training and promotion).
+2. Authorized AMFI / mutual-fund snapshot + NAV history (`FUND_PROVIDER=verified-import`).
+3. Licensed live index & minute-level intraday feed (Upstox final stage only, after KYC & explicit approval).
+4. Kapso / WhatsApp credentials & approved templates (live messaging stays disabled).
+5. Manual HTTPS hosting, secrets management, backups/restore verification, and scheduler activation.
 
-## 3. Phase 3 Implementation Queue
+## 3. Verification Checkpoints
 
-- [x] **A.** Audit repository & create `PHASE3_STATUS.md`
-- [ ] **B.** Historical data pipeline hardening (`history_pipeline.py`, optional SME series, quarantine report, trading-calendar validation, checksum/license metadata)
-- [ ] **C.** Quantitative research engine (`analytics.py` + `tests/test_analytics.py`)
-- [ ] **D/E.** Rich forecast envelope, `30m` intraday support (evaluation-only), target-arrival & quant API endpoints (`forecast_view.py`, `api/analytics.py`)
-- [ ] **F.** Mutual-fund lump-sum simulation (`nav.py`, `api/intelligence.py`)
-- [ ] **G.** Automated research orchestrator & sector summary (`services/pipeline.py`, `workers/cycle.py`)
-- [ ] **H.** Multi-user notification & mock WhatsApp/Kapso architecture + Phase 3 n8n blueprints (`adapters/whatsapp.py`, `services/notifications.py`, `api/notifications.py`, `db/009_notifications.sql`, `n8n/phase3-specs/`)
-- [ ] **I.** Frontend integration (quant analytics, target-arrival, forecast card, notification preferences)
-- [ ] **J.** Full security, regression, ML fixture smoke training, frontend & browser smoke tests
-- [ ] **K.** Update `DEPLOYMENT.md`, `.env.example`, `PHASE3_STATUS.md`, push to `origin/main`, verify GitHub Actions CI
+- `434fe29` — `feat: complete incremental historical data pipeline with quarantine and checkpoints`
+- `2d4f172` — `feat: enhance quantitative research engine and target-arrival scenarios`
+- `4b837f6` — `feat: add unified forecast envelope, 30m intraday eval, and NAV lump-sum`
+- `2e6411d` — `feat: add research orchestrator, mock WhatsApp notifications, and Phase 3 blueprints`
+- Final frontend integration, CI, security & docs commit recorded in `git log -n 1`.

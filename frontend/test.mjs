@@ -252,3 +252,19 @@ test("mlMetricsRows renders full classification and regression evaluation fields
     ],
   ]);
 });
+import { breakoutLabel } from "./src/quant.js";
+test("breakoutLabel formats structure states honestly", () => {
+  assert.equal(breakoutLabel(null), "—");
+  assert.equal(
+    breakoutLabel({ state: "breakout", volume_confirmed: true }),
+    "Breakout (vol confirmed)",
+  );
+  assert.equal(
+    breakoutLabel({ state: "breakdown", volume_confirmed: false }),
+    "Breakdown",
+  );
+  assert.equal(
+    breakoutLabel({ state: "inside_range", volume_confirmed: false }),
+    "Inside range",
+  );
+});

@@ -75,6 +75,71 @@ def respond(route):
         return route.fulfill(
             json={"data_status": "HISTORICAL", "isin": isin, "watching": isin in watchlist_state}
         )
+    if path.endswith("/quant-analytics"):
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "source": "Fixture",
+                "source_timestamp": "2025-01-25",
+                "reference_price": 120.4,
+                "sample_size": 60,
+                "trend": {"wma20": 115.2, "adx14": {"adx": 27.4, "plus_di": 31.2, "minus_di": 12.1}},
+                "momentum": {"roc10": 0.042, "stochastic14": {"k": 72.1, "d": 68.4}},
+                "volatility": {"annualized_volatility": 0.21, "downside_deviation_annual": 0.13},
+                "volume": {"volume_sma20": 2100, "obv": 15400},
+                "structure": {"breakout20": {"state": "breakout", "volume_confirmed": True}},
+                "statistics": {
+                    "sharpe": 1.12,
+                    "sortino": 1.64,
+                    "var95": {"var": 0.022, "expected_shortfall": 0.031},
+                    "assumptions": {"risk_free_annual": 0.06, "trading_days_per_year": 252},
+                },
+                "monte_carlo20": {
+                    "abstained": False,
+                    "seed": 421,
+                    "paths": 500,
+                    "p05_price": 108.0,
+                    "p25_price": 116.0,
+                    "p50_price": 122.0,
+                    "p75_price": 128.0,
+                    "p95_price": 136.0,
+                    "prob_positive": 0.58,
+                    "disclaimer": "Hypothetical seeded simulation only.",
+                },
+            }
+        )
+    if path.endswith("/forecast-card"):
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "horizon": "1D",
+                "abstained": True,
+                "abstention_reasons": ["not_promoted"],
+                "expires_at": "2025-01-28",
+            }
+        )
+    if path.endswith("/target-arrival"):
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "abstained": False,
+                "seed": 421,
+                "empirical_windows": 40,
+                "empirical_hit_probability": 0.425,
+                "mc_paths": 1000,
+                "mc_hit_probability": 0.62,
+                "mc_miss_probability": 0.38,
+                "mc_time_to_hit": {"p25_days": 3, "median_days": 6, "p75_days": 10},
+                "disclaimer": "Scenario estimate only.",
+            }
+        )
+    if path == "/v1/notifications/preferences":
+        if route.request.method == "PUT":
+            payload = route.request.post_data_json
+            return route.fulfill(json={"data_status": "DEMO", "delivery_enabled": False, "whatsapp_enabled": False, **payload})
+        return route.fulfill(json={"data_status": "DEMO", "delivery_enabled": False, "whatsapp_enabled": False, "consent": False, "language": "english"})
+    if path == "/v1/notifications/unsubscribe":
+        return route.fulfill(json={"data_status": "DEMO", "consent": False, "delivery_enabled": False})
     if path == "/v1/private/notifications":
         payload = route.request.post_data_json
         return route.fulfill(json={"data_status": "HISTORICAL", "consent": payload["consent"]})
@@ -501,7 +566,7 @@ if __name__ == "__main__":
         page.locator("#plot polyline.series").wait_for()
         assert "5 sessions" in page.locator("#plot svg").get_attribute("aria-label")
         # Intraday controls remain disabled
-        for tf in ("1m", "5m", "15m"):
+        for tf in ("1m", "5m", "15m", "30m"):
             assert page.locator(f"#intradayControls button[data-intraday='{tf}']").is_disabled()
         # Check responsive viewports
         for width in (1440, 768, 375):
@@ -533,10 +598,19 @@ if __name__ == "__main__":
         ml.get_by_text("60D", exact=True).click()
         ml.get_by_text("Abstention ka kaaran (60D):").wait_for()
         page.locator("#mlLang").click()
-        # Verify watchlist add/remove
+        # Verify watchlist add/remove & mock notification panel
         page.locator("#watchToggle").click()
         page.locator("#watchBody").get_by_text("fixture").wait_for()
         page.locator("#watchToggle").get_by_text("Saved in watchlist").wait_for()
+        page.locator("#watchBody").get_by_label("Notification language").select_option("hinglish")
+        page.locator("#watchBody").get_by_text("mock_inactive", exact=False).wait_for()
+        # Verify quant analytics & target-arrival panel
+        qc = page.locator("#quantContent")
+        qc.get_by_text("WMA 20").wait_for()
+        qc.get_by_text("Breakout (vol confirmed)").wait_for()
+        qc.locator("[name=target_price]").fill("130")
+        qc.get_by_text("Estimate target arrival").click()
+        qc.get_by_text("Empirical hit rate").wait_for()
         # Verify news/disclosures structured cards
         page.locator("#filings").get_by_text("Board approves quarterly financial results").wait_for()
         page.locator("#filings").get_by_text("STALE").first.wait_for()

@@ -44,6 +44,7 @@ function schemeCard(s, api) {
     const result = node("div");
     for (const [name, caption] of [
       ["monthly", "Hypothetical monthly SIP (₹)"],
+      ["lump_sum", "Optional lump sum (₹)"],
       ["goal", "Optional goal (₹)"],
     ]) {
       const wrap = node("label", caption);
@@ -71,6 +72,7 @@ function schemeCard(s, api) {
           "mutual-funds/" + encodeURIComponent(s.scheme_id) + "/history",
           {
             monthly: Number(fd.get("monthly")),
+            lump_sum: Number(fd.get("lump_sum")) || null,
             goal: Number(fd.get("goal")) || null,
           },
         );
@@ -78,18 +80,24 @@ function schemeCard(s, api) {
         result.replaceChildren(node("p", label(d), "caption"));
         if (d.abstained) return;
         const sip = d.hypothetical_sip;
-        result.append(
-          facts([
-            ["CAGR", pct(d.cagr)],
-            ["Benchmark CAGR", pct(d.benchmark_cagr)],
-            ["Rolling 1Y (latest)", pct(d.rolling_1y?.latest)],
-            ["Volatility", pct(d.volatility)],
-            ["Max drawdown", pct(d.maximum_drawdown)],
-            ["Contributions", rupees(sip.paid)],
-            ["Ending value", rupees(sip.ending_value)],
-            ["Goal first reached", sip.goal_first_reached || "—"],
-          ]),
-        );
+        const rows = [
+          ["CAGR", pct(d.cagr)],
+          ["Benchmark CAGR", pct(d.benchmark_cagr)],
+          ["Rolling 1Y (latest)", pct(d.rolling_1y?.latest)],
+          ["Volatility", pct(d.volatility)],
+          ["Max drawdown", pct(d.maximum_drawdown)],
+          ["SIP contributions", rupees(sip.paid)],
+          ["SIP ending value", rupees(sip.ending_value)],
+          ["SIP goal reached", sip.goal_first_reached || "—"],
+        ];
+        if (d.hypothetical_lump_sum) {
+          rows.push(
+            ["Lump sum paid", rupees(d.hypothetical_lump_sum.paid)],
+            ["Lump sum value", rupees(d.hypothetical_lump_sum.ending_value)],
+            ["Lump sum return", pct(d.hypothetical_lump_sum.absolute_return)],
+          );
+        }
+        result.append(facts(rows));
       } catch {
         if (id === reqId)
           result.replaceChildren(

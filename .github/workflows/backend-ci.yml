@@ -45,6 +45,7 @@ jobs:
           ruff format --check .
           TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q
           node tests/workflows.mjs
+          node tests/phase3_workflows.mjs
   migrations:
     runs-on: ubuntu-latest
     services:

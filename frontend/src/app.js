@@ -7,6 +7,7 @@ import { MLDashboard } from "./ml.js";
 import { renderDisclosures } from "./events.js";
 import { FundsAnalyticsPanel } from "./funds.js";
 import { SystemPanel } from "./system.js";
+import { QuantPanel } from "./quant.js";
 const el = (id) => document.getElementById(id);
 const form = (id) => /** @type {HTMLFormElement} */ (el(id));
 const values = (id) => Object.fromEntries(new FormData(form(id)));
@@ -28,7 +29,11 @@ let token = "",
 const size = 12;
 
 const mlDashboard = MLDashboard(el("mlContent"), el("mlBadge"), el("mlLang"), api);
-const dashboard = Dashboard(api, choose, (h) => mlDashboard.setHorizon(h));
+const quantPanel = QuantPanel(el("quantContent"), el("quantBadge"), api);
+const dashboard = Dashboard(api, choose, (h) => {
+  mlDashboard.setHorizon(h);
+  if (current) quantPanel.load(current, h);
+});
 const systemPanel = SystemPanel(el("systemPanel"), el("systemBadge"), api);
 const fundsPanel = FundsAnalyticsPanel(el("fundsPanel"), el("fundsBadge"), api);
 const watchlistPanel = WatchlistPanel(el("watchBody"), el("watchBadge"), api, (isin) => {
@@ -132,6 +137,7 @@ function choose(item) {
     clearDetail();
     dashboard.show(item);
     mlDashboard.loadForListing(item, false);
+    quantPanel.load(item, /** @type {HTMLSelectElement} */ (el("horizon")).value);
     RiskGuidancePanel(el("risk"), api, item.isin, item.exchange);
     const panel = el("detail");
     panel.textContent = "DEMO · No exchange analysis for synthetic listings.";
@@ -180,6 +186,7 @@ async function load(reset = true) {
   guide.choose(null);
   dashboard.reset();
   mlDashboard.reset();
+  quantPanel.reset();
   clearDetail();
   if (reset) offset = 0;
   el("list").replaceChildren();
@@ -255,6 +262,7 @@ async function detail(date) {
   current.date = date;
   dashboard.show(current, date);
   mlDashboard.loadForListing(current, true);
+  quantPanel.load(current, /** @type {HTMLSelectElement} */ (el("horizon")).value);
   guide.choose(current);
   const id = selection,
     panel = el("detail"),

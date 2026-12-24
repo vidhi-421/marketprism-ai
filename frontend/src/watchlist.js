@@ -68,24 +68,65 @@ export function WatchlistPanel(body, badge, api, onSelect) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.setAttribute("aria-label", "Dry-run notification consent");
-    const note = node("span", "Dry-run notification preference only · External messaging and WhatsApp remain inactive.");
+    const note = node("span", "Mock notification profile · External WhatsApp/Kapso delivery remains inactive (spend limit ₹0).");
     checkLabel.append(checkbox, "Consent for dry-run hook events");
+    const langSelect = document.createElement("select");
+    langSelect.setAttribute("aria-label", "Notification language");
+    langSelect.add(new Option("English", "english"));
+    langSelect.add(new Option("Hinglish", "hinglish"));
+    const revokeBtn = node("button", "Revoke consent", "btn-ghost");
+    revokeBtn.type = "button";
     const saveState = node("small", "");
     saveState.setAttribute("role", "status");
-    checkbox.onchange = async () => {
-      checkbox.disabled = true;
+    const savePrefs = async (consentValue) => {
+      checkbox.disabled = revokeBtn.disabled = langSelect.disabled = true;
       saveState.textContent = "Saving preference…";
       try {
-        const res = await api("private/notifications", { consent: checkbox.checked }, "PUT");
-        saveState.textContent = "Saved · consent=" + String(Boolean(res.consent)) + " (dry-run only)";
+        const res = await api("notifications/preferences", {
+          consent: consentValue,
+          language: langSelect.value,
+          categories: consentValue ? ["morning_summary", "watchlist"] : [],
+          preferred_time_ist: "09:00",
+          quiet_start_ist: "22:00",
+          quiet_end_ist: "07:00",
+          daily_cap: 5,
+        }, "PUT");
+        checkbox.checked = Boolean(res.consent);
+        saveState.textContent = "Saved · " + (res.language || langSelect.value) + " · mock_inactive";
       } catch {
-        checkbox.checked = !checkbox.checked;
-        saveState.textContent = "Unable to update preference (database required).";
+        try {
+          const fallback = await api("private/notifications", { consent: consentValue }, "PUT");
+          checkbox.checked = Boolean(fallback.consent);
+          saveState.textContent = "Saved · consent=" + String(Boolean(fallback.consent)) + " (dry-run only)";
+        } catch {
+          checkbox.checked = !consentValue;
+          saveState.textContent = "Unable to update preference (database required).";
+        }
       } finally {
-        checkbox.disabled = false;
+        checkbox.disabled = revokeBtn.disabled = langSelect.disabled = false;
       }
     };
-    consentWrap.append(checkLabel, note, saveState);
+    checkbox.onchange = () => savePrefs(checkbox.checked);
+    langSelect.onchange = () => savePrefs(checkbox.checked);
+    revokeBtn.onclick = async () => {
+      try {
+        await api("notifications/unsubscribe", undefined, "POST");
+        checkbox.checked = false;
+        saveState.textContent = "Consent revoked · delivery disabled.";
+      } catch {
+        savePrefs(false);
+      }
+    };
+    api("notifications/preferences")
+      .then((pref) => {
+        if (!checkbox.isConnected) return;
+        checkbox.checked = Boolean(pref.consent);
+        if (pref.language === "hinglish" || pref.language === "english") {
+          langSelect.value = pref.language;
+        }
+      })
+      .catch(() => {});
+    consentWrap.append(checkLabel, langSelect, revokeBtn, note, saveState);
     body.append(consentWrap);
   }
 
