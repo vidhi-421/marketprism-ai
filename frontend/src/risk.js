@@ -220,7 +220,7 @@ export function RiskGuidancePanel(
   const panel = node("article", "", "risk");
   panel.setAttribute("aria-label", "Risk & Guidance");
   host.replaceChildren(panel);
-  const picker = select("Forecast horizon", "horizon", [
+  const picker = select("Forecast horizon (1D/5D/20D ATR)", "horizon", [
     ["1D", "1 day"],
     ["5D", "5 days"],
     ["20D", "20 days"],

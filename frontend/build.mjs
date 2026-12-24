@@ -12,6 +12,11 @@ for (const file of [
   "risk.js",
   "planning.js",
   "planning.css",
+  "watchlist.js",
+  "ml.js",
+  "events.js",
+  "funds.js",
+  "system.js",
 ]) {
   await cp("src/" + file, "dist/" + file);
 }

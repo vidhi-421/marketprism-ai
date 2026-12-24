@@ -1,7 +1,12 @@
-import { noteText, label, pct, query, forecastRows, explain } from "./model.js";
+import { noteText, label, pct, query, forecastRows, explain, setBadge } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
 import { PlanningGuide } from "./planning.js";
 import { Dashboard } from "./dashboard.js";
+import { WatchlistPanel } from "./watchlist.js";
+import { MLDashboard } from "./ml.js";
+import { renderDisclosures } from "./events.js";
+import { FundsAnalyticsPanel } from "./funds.js";
+import { SystemPanel } from "./system.js";
 const el = (id) => document.getElementById(id);
 const form = (id) => /** @type {HTMLFormElement} */ (el(id));
 const values = (id) => Object.fromEntries(new FormData(form(id)));
@@ -18,14 +23,51 @@ let token = "",
   run = 0,
   selection = 0,
   current,
-  chat = 0;
+  chat = 0,
+  archiveFiltersLoaded = false;
 const size = 12;
-const dashboard = Dashboard(api, choose);
-async function api(path, body) {
+
+const mlDashboard = MLDashboard(el("mlContent"), el("mlBadge"), el("mlLang"), api);
+const dashboard = Dashboard(api, choose, (h) => mlDashboard.setHorizon(h));
+const systemPanel = SystemPanel(el("systemPanel"), el("systemBadge"), api);
+const fundsPanel = FundsAnalyticsPanel(el("fundsPanel"), el("fundsBadge"), api);
+const watchlistPanel = WatchlistPanel(el("watchBody"), el("watchBadge"), api, (isin) => {
+  const exInput = /** @type {HTMLInputElement | null} */ (
+    document.querySelector('input[name="exchange"]:checked')
+  );
+  const exchange = exInput?.value || "NSE";
+  choose({
+    isin,
+    name: isin,
+    symbol: isin,
+    exchange,
+    sourceType: token ? "archive" : "demo",
+  });
+});
+
+function syncWatchButton() {
+  const btn = button("watchToggle");
+  if (!token || !current?.isin) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  const saved = watchlistPanel.has(current.isin);
+  btn.setAttribute("aria-pressed", String(saved));
+  btn.textContent = saved ? "Saved in watchlist" : "Save to watchlist";
+}
+watchlistPanel.subscribe(() => syncWatchButton());
+button("watchToggle").onclick = async () => {
+  if (!current?.isin) return;
+  await watchlistPanel.toggle(current.isin);
+  syncWatchButton();
+};
+
+async function api(path, body, method = undefined) {
   /** @type {Record<string,string>} */
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
-  if (body) headers["Content-Type"] = "application/json";
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   if (
     notes &&
     /^(chat\/research|planning\/assessment|mutual-funds(?:\/[^?]+)?|securities\/[^/]+\/(analysis|risk-guidance))(?:\?|$)/.test(
@@ -35,8 +77,8 @@ async function api(path, body) {
     path += (path.includes("?") ? "&" : "?") + "explain=true";
   const res = await fetch(root + "/v1/" + path, {
     headers,
-    method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
+    method: method || (body !== undefined ? "POST" : "GET"),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
     redirect: "error",
   });
@@ -50,7 +92,9 @@ function add(parent, tag, text) {
   return node;
 }
 function table(parent, headers, rows) {
-  const t = add(parent, "table"),
+  const wrap = add(parent, "div");
+  wrap.className = "table-scroll";
+  const t = add(wrap, "table"),
     head = add(t, "tr");
   headers.forEach((x) => add(head, "th", x));
   for (const row of rows) {
@@ -69,15 +113,54 @@ const guide = PlanningGuide(el("guide"), api, () => {
       current.date,
     );
 });
+function syncDemoSectors(items) {
+  if (archiveFiltersLoaded) return;
+  const select = /** @type {HTMLSelectElement | null} */ (
+    form("search").elements.namedItem("sector")
+  );
+  if (!select) return;
+  const prev = select.value;
+  const unique = [...new Set(items.map((x) => x.sector).filter(Boolean))].sort();
+  if (!unique.length) return;
+  select.replaceChildren(new Option("All sectors", ""));
+  for (const v of unique) select.add(new Option(v, v));
+  if (unique.includes(prev)) select.value = prev;
+}
 function choose(item) {
   if (!token) {
+    current = item;
     clearDetail();
     dashboard.show(item);
+    mlDashboard.loadForListing(item, false);
     RiskGuidancePanel(el("risk"), api, item.isin, item.exchange);
-    el("detail").textContent =
-      "DEMO · No exchange analysis for synthetic listings.";
+    const panel = el("detail");
+    panel.textContent = "DEMO · No exchange analysis for synthetic listings.";
+    const id = selection;
+    api(
+      "securities/" +
+        encodeURIComponent(item.isin) +
+        "/indicators?" +
+        query({ exchange: item.exchange }),
+    )
+      .then((d) => {
+        if (id !== selection || !d.indicators) return;
+        const m = d.indicators;
+        add(panel, "h3", "DEMO daily technical indicators (" + d.sample_size + " sessions)");
+        add(panel, "p", label(d));
+        table(
+          panel,
+          ["RSI", "MACD", "ATR", "VWAP proxy", "Volume ratio"],
+          [
+            [m.rsi14, m.macd, m.atr14, m.vwap20_typical, m.volume_ratio].map((n) =>
+              Number.isFinite(n) ? n.toFixed(2) : "—",
+            ),
+          ],
+        );
+      })
+      .catch(() => {});
   } else {
     current = item;
+    syncWatchButton();
     detail();
   }
   el("stock").scrollIntoView({ block: "start" });
@@ -93,8 +176,10 @@ function clearDetail() {
 async function load(reset = true) {
   const id = ++run;
   current = undefined;
+  syncWatchButton();
   guide.choose(null);
   dashboard.reset();
+  mlDashboard.reset();
   clearDetail();
   if (reset) offset = 0;
   el("list").replaceChildren();
@@ -102,7 +187,7 @@ async function load(reset = true) {
   el("rank").setAttribute("aria-pressed", String(ranked));
   el("all").setAttribute("aria-pressed", String(!ranked));
   if (!token && ranked) {
-    el("feed").textContent = "DEMO";
+    setBadge(el("feed"), "DEMO");
     el("status").textContent =
       "Connect to the private archive to scan. DEMO has no verified setups.";
     return;
@@ -120,8 +205,12 @@ async function load(reset = true) {
     if (id !== run) return;
     el("status").textContent = label(data) + " · " + data.total + " results";
     const items = data.results || data.securities;
+    syncDemoSectors(items);
     dashboard.populate(data, items, filters.exchange, Boolean(token));
-    if (!items.length) add(el("list"), "p", "No matching results.");
+    if (!items.length) {
+      const empty = add(el("list"), "p", "No matching results.");
+      empty.className = "state-box";
+    }
     for (const item of items) {
       const line = add(el("list"), "div");
       line.className = "row";
@@ -141,8 +230,8 @@ async function load(reset = true) {
         );
       for (const [ex, symbol] of Object.entries(item.listings)) {
         if (filters.exchange && ex !== filters.exchange) continue;
-        const button = add(line, "button", ex + " " + symbol);
-        button.onclick = () =>
+        const btn = add(line, "button", ex + " " + symbol);
+        btn.onclick = () =>
           choose({
             ...item,
             exchange: ex,
@@ -155,7 +244,7 @@ async function load(reset = true) {
     button("next").disabled = offset + size >= data.total;
   } catch {
     if (id === run) {
-      el("feed").textContent = "UNAVAILABLE";
+      setBadge(el("feed"), "UNAVAILABLE");
       el("status").textContent =
         "UNAVAILABLE · Check private access and archive configuration.";
     }
@@ -165,6 +254,7 @@ async function detail(date) {
   clearDetail();
   current.date = date;
   dashboard.show(current, date);
+  mlDashboard.loadForListing(current, true);
   guide.choose(current);
   const id = selection,
     panel = el("detail"),
@@ -175,33 +265,7 @@ async function detail(date) {
   el("replay").hidden = false;
   if (!date) {
     el("alert").hidden = false;
-    for (const kind of ["news", "action", "fundamentals"]) {
-      const part = add(el("filings"), "div");
-      add(part, "h3", kind);
-      api(prefix + "disclosures?" + query({ exchange, kind }))
-        .then((d) => {
-          add(part, "p", label(d));
-          for (const x of d.items.slice(0, 5)) {
-            add(
-              part,
-              "p",
-              x.source_timestamp +
-                " · " +
-                (x.headline ||
-                  [
-                    x.period_end,
-                    x.period,
-                    x.basis,
-                    "Revenue ₹" + x.revenue_inr,
-                    "Net income ₹" + x.net_income_inr,
-                    "Margin " + x.net_margin_percent + "%",
-                    "EPS " + (x.eps_inr ?? "—"),
-                  ].join(" · ")),
-            );
-          }
-        })
-        .catch(() => add(part, "p", "Unavailable"));
-    }
+    renderDisclosures(el("filings"), api, isin, exchange, () => id === selection);
   }
   try {
     const d = await api(
@@ -211,6 +275,7 @@ async function detail(date) {
     );
     if (id !== selection) return;
     dashboard.analysis(d);
+    mlDashboard.setAnalysis(d);
     panel.replaceChildren();
     add(panel, "h2", name + (date ? " · Historical replay" : ""));
     add(panel, "p", label(d) + noteText(d));
@@ -226,6 +291,7 @@ async function detail(date) {
       )
         .then((m) => {
           if (id !== selection) return;
+          mlDashboard.setModels(m);
           state.textContent = label(m) + (m.version ? " · " + m.version : "");
           if (!m.models) {
             state.textContent += " · Insufficient evidence";
@@ -263,12 +329,17 @@ async function detail(date) {
             add(box, "h3", h + " · Holdout results");
             table(
               box,
-              ["Model", "Samples", "Accuracy", "Brier", "Coverage"],
-              Object.entries(r.holdout).map(([name, s]) => [
-                name,
+              ["Model", "Samples", "Accuracy", "Precision", "Recall", "F1", "MAE", "RMSE", "Brier", "Coverage"],
+              Object.entries(r.holdout).map(([modelName, s]) => [
+                modelName,
                 s.n,
                 pct(s.accuracy),
-                s.brier.toFixed(4),
+                pct(s.precision),
+                pct(s.recall),
+                pct(s.f1),
+                Number.isFinite(s.mae) ? s.mae.toFixed(4) : "—",
+                Number.isFinite(s.rmse) ? s.rmse.toFixed(4) : "—",
+                Number.isFinite(s.brier) ? s.brier.toFixed(4) : "—",
                 pct(s.coverage),
               ]),
             );
@@ -390,12 +461,17 @@ el("access").onsubmit = async (e) => {
   chat++;
   el("answer").textContent = "";
   ranked = true;
+  archiveFiltersLoaded = false;
   const active = token;
   guide.connect(Boolean(token));
+  watchlistPanel.connect(Boolean(token));
+  fundsPanel.connect(Boolean(token));
+  systemPanel.reload();
   load();
   try {
     const d = await api("desk/filters");
     if (active !== token) return;
+    archiveFiltersLoaded = true;
     for (const key of ["sector", "industry", "market_cap", "liquidity"]) {
       const select = /** @type {HTMLSelectElement} */ (
         form("search").elements.namedItem(key)
@@ -415,10 +491,21 @@ el("search").onsubmit = (e) => {
   load();
   el("scanner").scrollIntoView({ block: "start" });
 };
+button("clearFilters").onclick = () => {
+  form("search").reset();
+  load();
+};
 document
   .querySelectorAll('input[name="exchange"]')
   .forEach((input) => input.addEventListener("change", () => load()));
-el("reload").onclick = () => load(false);
+el("reload").onclick = () => {
+  load(false);
+  systemPanel.reload();
+  if (token) {
+    watchlistPanel.reload();
+    fundsPanel.reload();
+  }
+};
 el("rank").onclick = () => {
   ranked = true;
   load();
@@ -459,6 +546,17 @@ el("alert").onsubmit = async (e) => {
   } catch {
     if (id === selection) el("cross").textContent = "Alert unavailable.";
   }
+};
+el("quickPrompts").onclick = (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("button") : null;
+  if (!btn) return;
+  const f = form("ask");
+  /** @type {HTMLInputElement} */ (f.elements.namedItem("question")).value =
+    btn.dataset.prompt || "";
+  if (btn.dataset.locale)
+    /** @type {HTMLSelectElement} */ (f.elements.namedItem("locale")).value =
+      btn.dataset.locale;
+  f.requestSubmit();
 };
 el("ask").onsubmit = async (e) => {
   e.preventDefault();
