@@ -342,7 +342,7 @@ def respond(route):
                 "data_status": "HISTORICAL",
                 "source_timestamp": "2025-01-25",
                 "version": "daily-purged-v2",
-                "dataset": "abcdef1234567890",
+                "dataset": "fixture-dataset",
                 "abstained": True,
                 "models": {
                     "1D": {
