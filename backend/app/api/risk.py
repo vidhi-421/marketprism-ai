@@ -1,5 +1,6 @@
 """Private read-only risk views. No scenario fields are written or logged."""
 
+import asyncio
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,6 +9,7 @@ from app.adapters import demo
 from app.api.routes import analysis
 from app.models.bar import Exchange
 from app.services import coverage
+from app.services.explanations import explain
 from app.services.risk import Guidance, Horizon, Scenario, guidance
 
 router = APIRouter()
@@ -50,7 +52,24 @@ def calculate(
             result.model_version = data["model_version"]
             result.freshness_days = (data["as_of"] - data["source_timestamp"]).days
     request.state.chat_status = result.data_status
-    return guidance(result, data, inputs)
+    result = guidance(result, data, inputs)
+    if (
+        request.url.path.endswith("/risk-guidance")
+        and request.query_params.get("explain") == "true"
+    ):
+        result.explanation = asyncio.run(
+            explain(
+                request,
+                "risk",
+                dict(
+                    data_status=result.data_status,
+                    source_timestamp=result.source_timestamp,
+                    abstained=result.abstained,
+                    risk_level=result.risk_level,
+                ),
+            )
+        )
+    return result
 
 
 @router.get(PATH)

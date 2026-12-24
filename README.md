@@ -2,6 +2,16 @@
 
 Read-only FastAPI equity research and a lightweight dashboard. The default directory and replay are **DEMO**. Private exchange-file analysis is **HISTORICAL**. The optional NSE research chat labels delayed observations separately. No messaging transport is required.
 
+## Optional explanation notes
+
+In **Connect**, enable research explanations for the current authenticated session. API clients can add `explain=true` to stock analysis, risk guidance, planning assessment, mutual-fund and NSE chat requests. Without opt-in the existing responses are unchanged. DEMO never contacts explanation providers. A note's abstention applies only to the extra text. The original evidence, timestamps, warnings, abstention and calculations remain authoritative.
+
+The default explanation provider is local Ollama (`qwen3:4b` on localhost port 11434, 12-second deadline). It must run in the backend's network namespace. Set `EXPLANATION_LOCAL_ENABLED=false` to disable local attempts. This setting is independent of NSE tool selection.
+
+To opt into [Adaption Responses](https://docs.adaptionlabs.ai/api/resources/responses/methods/create), inject `ADAPTION_API_KEY` through the backend secret manager, set `ADAPTION_MODEL` to a permitted hosted model (e.g. `gemma-4-26b-a4b-it`) and set `ADAPTION_ENABLED=true`. The default is false. The deadline is `ADAPTION_TIMEOUT_SECONDS=20` (positive, at most 60). Do not enable until the operator approves remote processing and inference costs. Never paste credentials into the dashboard or commit them. Keep request and authorization header logging disabled.
+
+Adaption gets a choice of reviewed bilingual phrases, topic, status, abstention flag and, for supported risk results, a categorical risk level. No question, profile, amounts, identifiers, source text or database rows enter the explanation prompt. Storage is disabled in the API request. Only an approved phrase identifier is accepted. Missing configuration, incomplete responses, timeout or invalid output fall back to local Ollama when enabled, then a fixed bilingual abstention. The backend renders all figures and provenance separately. Neither provider has tools or execution permissions in this flow.
+
 ## Research dashboard
 
 With Node 22 or later run `npm --prefix frontend test` and `npm --prefix frontend run build`. Serve only the generated static assets with `python -m http.server 3000 --bind 127.0.0.1 --directory frontend/dist` and open http://127.0.0.1:3000 with the API on 127.0.0.1 port 8000. The optional browser test uses `uv run --no-project --with playwright python frontend/smoke.py` with Edge installed and intercepted fixture requests.

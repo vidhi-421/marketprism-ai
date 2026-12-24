@@ -1,4 +1,4 @@
-import { label, query } from "./model.js";
+import { noteText, label, query } from "./model.js";
 const percent = new Intl.NumberFormat("en-IN", {
   style: "percent",
   minimumFractionDigits: 1,
@@ -206,6 +206,7 @@ function guidance(data) {
     node("p", "English · " + data.english),
     node("p", "Hinglish · " + data.hinglish),
   );
+  if (data.explanation) block.append(node("p", "Explanation" + noteText(data)));
   return block;
 }
 export function RiskGuidancePanel(

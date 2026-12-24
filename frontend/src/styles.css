@@ -420,7 +420,12 @@ dialog::backdrop,
   display: grid;
   gap: 14px;
 }
-#access input {
+#access input[type="checkbox"] {
+  width: auto;
+  vertical-align: middle;
+  min-height: 0;
+}
+#access input[type="password"] {
   margin-top: 7px;
   width: 100%;
 }

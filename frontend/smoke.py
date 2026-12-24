@@ -95,7 +95,7 @@ def respond(route):
         )
     if path == "/v1/planning/assessment":
         body = route.request.post_data_json
-        assert route.request.method == "POST" and not url.query
+        assert route.request.method == "POST" and url.query == "explain=true"
         ready = body["monthly_income"] > 30000
         return route.fulfill(
             json={
@@ -214,6 +214,14 @@ def respond(route):
             json={
                 "data_status": "HISTORICAL",
                 "source_timestamp": "2025-01-02",
+                "explanation": {
+                    "provider": "Local",
+                    "english": "Verified explanation",
+                    "hinglish": "Data ki jaankari",
+                    "disclaimer": "Educational guidance only.",
+                }
+                if "explain=true" in url.query
+                else None,
                 "indicators": {},
                 "support_zone": [],
                 "resistance_zone": [],
@@ -326,10 +334,15 @@ if __name__ == "__main__":
                 page.locator("#menu").click()
         page.set_viewport_size({"width": 1440, "height": 960})
         page.locator("#signin").click()
+        assert not page.locator("#notes").is_checked()
+        page.locator("#notes").check()
         page.locator("#token").fill("fixture")
         page.locator("#access button").click()
         page.locator("#list").get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
+        page.locator("#detail").get_by_text(
+            "Verified explanation", exact=False
+        ).wait_for()
         panel = page.locator("#risk")
         panel.get_by_text("Risk & Guidance").wait_for()
         panel.get_by_text("Medium risk").wait_for()

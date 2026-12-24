@@ -1,4 +1,4 @@
-import { label, pct, query, forecastRows, explain } from "./model.js";
+import { noteText, label, pct, query, forecastRows, explain } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
 import { PlanningGuide } from "./planning.js";
 import { Dashboard } from "./dashboard.js";
@@ -12,6 +12,7 @@ const root =
     ? "http://" + location.hostname + ":8000"
     : "";
 let token = "",
+  notes = false,
   ranked = false,
   offset = 0,
   run = 0,
@@ -25,6 +26,13 @@ async function api(path, body) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
   if (body) headers["Content-Type"] = "application/json";
+  if (
+    notes &&
+    /^(chat\/research|planning\/assessment|mutual-funds(?:\/[^?]+)?|securities\/[^/]+\/(analysis|risk-guidance))(?:\?|$)/.test(
+      path,
+    )
+  )
+    path += (path.includes("?") ? "&" : "?") + "explain=true";
   const res = await fetch(root + "/v1/" + path, {
     headers,
     method: body ? "POST" : "GET",
@@ -205,7 +213,7 @@ async function detail(date) {
     dashboard.analysis(d);
     panel.replaceChildren();
     add(panel, "h2", name + (date ? " · Historical replay" : ""));
-    add(panel, "p", label(d));
+    add(panel, "p", label(d) + noteText(d));
     if (!d.indicators) return;
     add(
       panel,
@@ -284,6 +292,7 @@ el("access").onsubmit = async (e) => {
   e.preventDefault();
   const input = /** @type {HTMLInputElement} */ (el("token"));
   token = input.value.trim();
+  notes = /** @type {HTMLInputElement} */ (el("notes")).checked;
   if (!token) return;
   /** @type {HTMLDialogElement} */ (el("auth")).close();
   el("signin").hidden = true;
@@ -368,10 +377,16 @@ el("ask").onsubmit = async (e) => {
   const id = ++chat;
   el("answer").textContent = "Checking source…";
   try {
-    const d = await api("chat/research", values("ask"));
+    const question = values("ask");
+    const d = await api("chat/research", question);
     if (id === chat)
       el("answer").textContent =
-        label(d) + " · " + d.answer + " " + d.delay_notice;
+        label(d) +
+        " · " +
+        d.answer +
+        " " +
+        d.delay_notice +
+        noteText(d, String(question.locale));
   } catch {
     if (id === chat)
       el("answer").textContent = "Research unavailable or blocked.";

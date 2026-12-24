@@ -20,6 +20,7 @@ from app.adapters.demo import MASTER
 from app.config import EVENT
 from app.db.store import connection
 from app.services.chat import IST, render
+from app.services.explanations import explain
 
 router = APIRouter()
 NOTICE = "Current-day data may be delayed by 1–3 minutes."
@@ -56,7 +57,7 @@ async def research(request: Request, item: Question):
     enabled = getenv("RESEARCH_CHAT_MODE", "demo").lower() == "nse"
     status = "NSE_DELAYED" if enabled else "DEMO"
     source = "NSE MCP" if enabled else "local synthetic directory"
-    stamp = tool = None
+    stamp = tool = received = None
     reason = None
     code = 200
     answer = None
@@ -129,7 +130,7 @@ async def research(request: Request, item: Question):
         )
     if not stamp and enabled:
         source = "NSE MCP unavailable"
-    if not stamp or not enabled:
+    if not stamp or not enabled or received is None:
         received = datetime.now(UTC)
     request.state.chat_status = status
     metadata = dict(
@@ -142,10 +143,18 @@ async def research(request: Request, item: Question):
         received_timestamp=received.isoformat(),
     )
     await run_in_threadpool(audit, metadata)
+    note = None
+    if enabled and code == 200:
+        note = await explain(
+            request,
+            "stock",
+            dict(data_status=status, source_timestamp=stamp, abstained=bool(reason)),
+        )
     return JSONResponse(
         jsonable_encoder(
             dict(
                 **metadata,
+                **({"explanation": note} if note else {}),
                 exchange="NSE" if enabled else None,
                 answer=answer,
                 source=source,

@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 from os import getenv
-from typing import Literal
+from typing import Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -12,6 +12,7 @@ from app.db import store
 from app.models.bar import Exchange, Interval
 from app.schemas import Forecast, Research
 from app.services import archive, coverage
+from app.services.explanations import annotate
 from app.services.gate import Checks, gate
 from app.services.history import daily, indicators
 from app.services.research import Horizon, Locale, baseline, explain
@@ -275,7 +276,7 @@ def overview(request: Request):
         request,
         security_count=len(MASTER),
         listing_count=sum(len(s["listings"]) for s in MASTER.values()),
-        sectors=sorted({s["sector"] for s in MASTER.values()}),
+        sectors=sorted({cast(str, s["sector"]) for s in MASTER.values()}),
         issue_count=len(issues((MASTER, data))),
     )
 
@@ -321,7 +322,7 @@ def analysis(
     source: Literal["archive"] = "archive",
     as_of: date | None = None,
     replay: bool = False,
-):
+) -> dict:
     coverage.require(request)
     try:
         isin = identity(security_id)
@@ -362,4 +363,4 @@ def analysis(
     result["reliability_status"] = (
         "ABSTAINED" if result["abstained"] else "RESEARCH_ONLY"
     )
-    return result
+    return annotate(request, "stock", result) if not replay else result

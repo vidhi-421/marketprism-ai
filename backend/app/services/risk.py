@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.bar import Exchange
+from app.services.explanations import Note
 from app.services.technical import MIN_CONFIDENCE
 
 Horizon = Literal["1D", "5D", "20D"]
@@ -68,6 +69,7 @@ class Simulation(BaseModel):
 
 
 class Guidance(BaseModel, allow_inf_nan=False):
+    explanation: Note | None = Field(default=None, exclude_if=lambda v: v is None)
     request_id: str
     isin: str
     exchange: Exchange

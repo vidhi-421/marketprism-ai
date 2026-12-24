@@ -1,5 +1,21 @@
 import { test } from "node:test";
 import { change, percent, verifiedBars } from "./src/chart.js";
+test("optional notes display only the selected language and retain the disclaimer", () => {
+  const data = {
+    explanation: {
+      provider: "Local",
+      english: "English text",
+      hinglish: "Data ki jaankari",
+      disclaimer: "Educational guidance only.",
+    },
+  };
+  assert.equal(noteText({}), "");
+  assert.equal(
+    noteText(data, "hinglish"),
+    " · Local · Data ki jaankari Educational guidance only.",
+  );
+  assert.match(noteText(data, "english"), /English text/);
+});
 test("chart accepts only ordered, valid bars with an available status", () => {
   const bar = {
     timestamp: "2025-01-01",
@@ -28,7 +44,14 @@ test("daily changes distinguish missing history from flat sessions", () => {
 });
 import { suitability } from "./src/planning.js";
 import assert from "node:assert/strict";
-import { explain, label, pct, forecastRows, query } from "./src/model.js";
+import {
+  noteText,
+  explain,
+  label,
+  pct,
+  forecastRows,
+  query,
+} from "./src/model.js";
 import { rangeText, impactRows, rupees } from "./src/risk.js";
 test("readiness and evidence override profile matching", () => {
   const item = {

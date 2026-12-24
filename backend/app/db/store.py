@@ -18,15 +18,18 @@ from app.db.target import target
 from app.models.bar import Bar
 from app.services.history import daily
 
-active_batch = ContextVar("active_batch", default=None)
+active_batch: ContextVar[psycopg.Connection | None] = ContextVar(
+    "active_batch", default=None
+)
 worker_session = ContextVar("worker_session", default=False)
 SOURCE = "local synthetic fixture"
 
 
 @contextmanager
 def connection(*, migration=False, worker=False):
-    if active_batch.get() is not None and not migration:
-        yield active_batch.get()
+    batch = active_batch.get()
+    if batch is not None and not migration:
+        yield batch
         return
     if target() == "memory":
         raise HTTPException(503, "Database unavailable")

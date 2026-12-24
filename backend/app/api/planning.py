@@ -8,6 +8,7 @@ from app.api.chat import audit
 from app.api.risk import read_guidance
 from app.models.bar import Exchange
 from app.services import coverage
+from app.services.explanations import annotate
 from app.services.planning import DISCLAIMER, RULES, Profile, assess, fit
 from app.services.risk import Horizon
 
@@ -18,6 +19,10 @@ def recorded(request, action, data):
     status = data["data_status"]
     request.state.chat_status = status
     audit({"request_id": request.state.id, "action": action, "data_status": status})
+    if action == "planning.assessment":
+        annotate(request, "readiness", data)
+    elif action.startswith("funds."):
+        annotate(request, "funds", data)
     return {**data, "request_id": request.state.id, "disclaimer": DISCLAIMER}
 
 

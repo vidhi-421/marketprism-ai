@@ -3,6 +3,14 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolate_replay(monkeypatch):
+    for setting in (
+        "ADAPTION_API_KEY",
+        "ADAPTION_MODEL",
+        "ADAPTION_ENABLED",
+        "ADAPTION_TIMEOUT_SECONDS",
+        "EXPLANATION_LOCAL_ENABLED",
+    ):
+        monkeypatch.delenv(setting, raising=False)
     # Never write test forecasts to a developer's configured database.
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("PRIVATE_USERS", raising=False)

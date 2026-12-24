@@ -4,7 +4,7 @@ import {
   RiskGuidancePanel,
   EvidenceStatus,
 } from "./risk.js";
-import { label, pct, query } from "./model.js";
+import { noteText, label, pct, query } from "./model.js";
 
 const disclosure =
   "Educational research guidance only. Not personalised investment advice.";
@@ -164,10 +164,12 @@ export function ReadinessSummary(a) {
 }
 export function HinglishExplanation(a) {
   const box = node("div");
-  const message = node("p", a.english);
+  const message = node("p", a.english + noteText(a, "english"));
   const toggle = button("Hinglish", () => {
     const hindi = toggle.textContent === "Hinglish";
-    message.textContent = hindi ? a.hinglish : a.english;
+    message.textContent = hindi
+      ? a.hinglish + noteText(a, "hinglish")
+      : a.english + noteText(a, "english");
     message.lang = hindi ? "hi-Latn" : "en";
     toggle.textContent = hindi ? "English" : "Hinglish";
   });
@@ -314,10 +316,10 @@ export async function MutualFundResearchComparison(box, api, p, a) {
   try {
     const data = await api("mutual-funds");
     if (data.abstained) {
-      state.textContent = data.message;
+      state.textContent = data.message + noteText(data);
       return;
     }
-    state.textContent = label(data);
+    state.textContent = label(data) + noteText(data);
     const picker = node("div", "", "fund-select"),
       cards = node("div", "", "funds");
     const selectors = [];
@@ -351,7 +353,8 @@ export async function MutualFundResearchComparison(box, api, p, a) {
           ? api("mutual-funds/" + encodeURIComponent(ids[0]))
           : api("mutual-funds/compare", { scheme_ids: ids }));
         if (id !== request) return;
-        state.textContent = details.message || label(details);
+        state.textContent =
+          (details.message || label(details)) + noteText(details);
         for (const item of details.schemes) cards.append(fundCard(item, p, a));
       } catch {
         if (id === request) state.textContent = "Fund details unavailable.";

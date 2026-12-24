@@ -1,3 +1,14 @@
+export function noteText(data, locale = "") {
+  const note = data.explanation;
+  if (!note) return "";
+  const copy =
+    locale === "hinglish"
+      ? note.hinglish
+      : locale === "english"
+        ? note.english
+        : note.english + " · " + note.hinglish;
+  return " · " + note.provider + " · " + copy + " " + note.disclaimer;
+}
 export const label = (data) =>
   [
     data.data_status || "UNAVAILABLE",
