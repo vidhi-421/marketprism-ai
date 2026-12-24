@@ -18,13 +18,14 @@ const paths = {
     "M20 9V6H4a2 2 0 0 1 0-4h13v4M2 4v14a2 2 0 0 0 2 2h16v-5M21 10h-6a2 2 0 0 0 0 5h6z",
   shield: "M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6",
   chat: "M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 1-2ZM8 9h8m-8 4h5",
-  user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0",
+  user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 8 0 1 1 16 0",
   refresh: "M21 4v6h-6M3 20v-6h6M4 8a9 9 0 0 1 17 2M3 14a9 9 0 0 0 17 2",
   moon: "M21 14A9 9 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
   sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1",
   layers: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   impact: "M3 3v18h18M8 16v-6m5 6V5m5 11v-4",
   clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
+  bookmark: "M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z",
 };
 export function icon(key) {
   const i = svg("svg", {
@@ -52,16 +53,19 @@ export function navigation() {
     ["sectors", "pie", "Sector Intelligence"],
     ["Research"],
     ["lenses", "compass", "Research Horizons"],
+    ["mlDashboard", "trend", "ML Forecast"],
     ["scanner", "scan", "AI Prediction Scanner"],
-    ["company", "building", "Deep Company Research"],
     ["comparison", "compare", "Company Comparison"],
+    ["watchlist", "bookmark", "Watchlist"],
+    ["company", "building", "Deep Company Research"],
     ["Planning"],
+    ["funds", "layers", "Mutual Funds"],
     ["planning", "wallet", "Allocation Guide"],
     ["riskArea", "shield", "Risk & Guidance"],
-    ["fundView", "layers", "Stocks vs Mutual Funds"],
     ["impactView", "impact", "Impact Simulator"],
     ["Assistant"],
     ["chat", "chat", "Research Chat"],
+    ["system", "clock", "System Status"],
   ];
   for (const [id, key, text] of sections) {
     if (!key) {

@@ -24,7 +24,7 @@
         aria-label="Close sidebar"
       ></button>
       <div class="brand">
-        <svg viewBox="0 0 52 56" width="46" height="50" aria-hidden="true">
+        <svg viewBox="0 0 52 56" width="44" height="48" aria-hidden="true">
           <path d="M5 14H47L26 36Z" fill="var(--accent)" opacity=".25" />
           <path
             d="M4 13L26 36L48 13M26 36V49M15 50H37"
@@ -153,7 +153,7 @@
             <p id="subtitle">Indian equities · Research dashboard</p>
           </div>
           <div class="line">
-            <span id="feed" class="badge">Loading</span
+            <span id="feed" class="badge" data-status="DEMO">Loading</span
             ><button
               class="icon"
               id="reload"
@@ -167,7 +167,21 @@
           <section id="stock">
             <div class="heading">
               <h2><span data-icon="candle"></span>Stock Research</h2>
-              <span id="priceSource" class="badge">Unavailable</span>
+              <div class="line">
+                <span id="trendBadge" class="badge plain" hidden></span>
+                <span id="priceSource" class="badge" data-status="UNAVAILABLE"
+                  >Unavailable</span
+                >
+                <button
+                  type="button"
+                  id="watchToggle"
+                  class="btn-ghost btn-watch"
+                  aria-pressed="false"
+                  hidden
+                >
+                  Save to watchlist
+                </button>
+              </div>
             </div>
             <div class="heading quote">
               <div>
@@ -192,6 +206,35 @@
               </div>
               <div
                 class="switch"
+                id="intradayControls"
+                role="group"
+                aria-label="Intraday intervals (preparation)"
+              >
+                <button
+                  type="button"
+                  data-intraday="1m"
+                  disabled
+                  title="Intraday 1m requires authorized minute feed and backend endpoint"
+                >
+                  1m</button
+                ><button
+                  type="button"
+                  data-intraday="5m"
+                  disabled
+                  title="Intraday 5m requires authorized minute feed and backend endpoint"
+                >
+                  5m</button
+                ><button
+                  type="button"
+                  data-intraday="15m"
+                  disabled
+                  title="Intraday 15m requires authorized minute feed and backend endpoint"
+                >
+                  15m
+                </button>
+              </div>
+              <div
+                class="switch"
                 id="chartStyle"
                 role="group"
                 aria-label="Chart type"
@@ -208,6 +251,32 @@
                 ></button>
               </div>
             </div>
+            <div class="chart-controls">
+              <div
+                class="overlay-bar"
+                id="overlays"
+                role="group"
+                aria-label="Technical overlays"
+              >
+                <small>Overlays</small>
+                <button type="button" data-overlay="sma20" aria-pressed="false">
+                  SMA 20
+                </button>
+                <button type="button" data-overlay="ema20" aria-pressed="false">
+                  EMA 20
+                </button>
+                <button type="button" data-overlay="vwap" aria-pressed="false">
+                  VWAP proxy
+                </button>
+                <button type="button" data-overlay="bb" aria-pressed="false">
+                  Bollinger
+                </button>
+              </div>
+              <small id="intradayNote"
+                >Intraday 1m/5m/15m disabled · Requires authorized feed</small
+              >
+            </div>
+            <div id="windowStats" class="window-stats" hidden></div>
             <p class="caption" id="lesson">
               Each bar represents one session. The lower bars show volume.
             </p>
@@ -238,6 +307,7 @@
               <h2><span data-icon="pie"></span>Sector Intelligence</h2>
               <p>Companies on this page · counted by ISIN</p>
               <div id="mix"></div>
+              <div id="sectorPerf"></div>
             </section>
           </div>
         </div>
@@ -249,6 +319,32 @@
             aria-label="Research horizon"
           ></div>
           <div id="lensText" aria-live="polite"></div>
+        </section>
+        <section id="mlDashboard" aria-labelledby="ml-title">
+          <div class="heading">
+            <h2 id="ml-title">
+              <span data-icon="trend"></span>ML Forecast &amp; Evaluation
+            </h2>
+            <div class="line">
+              <span id="mlBadge" class="badge" data-status="UNAVAILABLE"
+                >Unavailable</span
+              >
+              <button
+                type="button"
+                id="mlLang"
+                class="btn-ghost"
+                aria-pressed="false"
+              >
+                Hinglish
+              </button>
+            </div>
+          </div>
+          <div id="mlContent" aria-live="polite">
+            <p class="state-box">
+              Select a listing to inspect verified forecast horizons (1D, 5D,
+              20D, 60D) and evaluation metrics.
+            </p>
+          </div>
         </section>
         <div class="grid">
           <section id="scanner">
@@ -278,6 +374,9 @@
                 </select>
               </details>
               <button form="search">Scan</button>
+              <button type="button" id="clearFilters" class="btn-ghost">
+                Clear
+              </button>
             </div>
             <p id="status" role="status">Loading directory…</p>
             <div id="list"></div>
@@ -287,10 +386,44 @@
           </section>
           <section id="comparison">
             <h2><span data-icon="compare"></span>Company Comparison</h2>
-            <p>Compare two listings from the current results.</p>
+            <p>
+              Compare two listings from the current results with normalized
+              historical performance.
+            </p>
             <div id="compare"></div>
           </section>
         </div>
+        <section id="watchlist" aria-labelledby="watch-title">
+          <div class="heading">
+            <h2 id="watch-title">
+              <span data-icon="bookmark"></span>Watchlist
+            </h2>
+            <span id="watchBadge" class="badge" data-status="UNAVAILABLE"
+              >Private access</span
+            >
+          </div>
+          <div id="watchBody" aria-live="polite">
+            <p class="state-box">
+              Connect with private access to manage your isolated watchlist.
+            </p>
+          </div>
+        </section>
+        <section id="funds" aria-labelledby="funds-title">
+          <div class="heading">
+            <h2 id="funds-title">
+              <span data-icon="layers"></span>Mutual Fund Analytics
+            </h2>
+            <span id="fundsBadge" class="badge" data-status="UNAVAILABLE"
+              >Unavailable</span
+            >
+          </div>
+          <div id="fundsPanel" aria-live="polite">
+            <p class="state-box">
+              Connect with private access to browse verified mutual-fund
+              snapshots and historical NAV analytics.
+            </p>
+          </div>
+        </section>
         <section id="planning" aria-labelledby="guide-title">
           <h2 id="guide-title">
             <span data-icon="wallet"></span>Personal Research &amp; Allocation
@@ -356,7 +489,32 @@
               <option>hinglish</option></select
             ><button>Ask</button>
           </form>
+          <div class="quick-prompts" id="quickPrompts" aria-label="Sample research questions">
+            <button type="button" data-prompt="Give a market overview">
+              Market overview
+            </button>
+            <button type="button" data-prompt="Bazaar overview hinglish mein batao" data-locale="hinglish">
+              Bazaar summary (Hinglish)
+            </button>
+            <button type="button" data-prompt="Recent NSE corporate actions summary">
+              Corporate actions
+            </button>
+          </div>
           <p id="answer" role="status"></p>
+        </section>
+        <section id="system" aria-labelledby="system-title">
+          <div class="heading">
+            <h2 id="system-title">
+              <span data-icon="shield"></span>System Reliability &amp;
+              Automation
+            </h2>
+            <span id="systemBadge" class="badge" data-status="DEMO"
+              >Checking</span
+            >
+          </div>
+          <div id="systemPanel" aria-live="polite">
+            <p class="state-box">Checking backend reliability status…</p>
+          </div>
         </section>
         <footer>
           Educational research only. Historical observations and model scores do

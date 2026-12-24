@@ -1,20 +1,27 @@
-#planning {
+#planning,
+#funds {
   margin-top: 0;
   background: var(--card);
   border-color: var(--edge);
 }
-#planning h2 {
-  font-size: clamp(18px, 2vw, 23px);
-  letter-spacing: -0.4px;
+#planning h2,
+#funds h2 {
+  font-size: clamp(17px, 1.9vw, 21px);
+  letter-spacing: -0.025em;
 }
-#guide {
+#guide,
+#fundsPanel {
   overflow-wrap: anywhere;
 }
 #guide details {
   margin: 14px 0;
 }
 #guide summary {
-  background: var(--bg);
+  background: var(--soft-grey);
+}
+#guide > details > form:not([hidden]) > button {
+  grid-column: span 1;
+  justify-self: stretch;
 }
 #guide > details > form:not([hidden]) {
   display: grid;
@@ -22,13 +29,22 @@
   align-items: start;
   gap: 16px;
 }
+#guide > details > form:not([hidden]) > button:last-of-type {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--edge);
+}
+#guide > details > form:not([hidden]) > button:last-of-type:hover {
+  background: var(--soft);
+  color: var(--link);
+}
 #guide fieldset,
 .fund-card {
   padding: 16px;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: 12px;
   min-width: 0;
-  background: var(--bg);
+  background: var(--card-solid);
 }
 #guide fieldset {
   display: grid;
@@ -40,7 +56,8 @@
   font-weight: 600;
   color: var(--link);
 }
-#guide label {
+#guide label,
+#fundsPanel label {
   display: grid;
   gap: 6px;
   color: var(--ink);
@@ -48,35 +65,40 @@
   min-width: 0;
 }
 #guide input,
-#guide select {
+#guide select,
+#fundsPanel input,
+#fundsPanel select {
   min-width: 0;
   width: 100%;
-  background: var(--bg);
+  background: var(--card-solid);
 }
 #guide .plan-facts,
 .fund-select,
-.funds {
+.funds,
+.plan-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
   gap: 12px;
   margin: 14px 0;
 }
-#guide .plan-facts > div {
+.plan-facts > div {
   padding: 12px;
   background: var(--soft);
-  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 10px;
 }
-#guide .plan-facts dt {
+.plan-facts dt {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
-#guide .plan-facts dd {
+.plan-facts dd {
   margin: 4px 0 0;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
+  color: var(--ink);
 }
 #guide strong {
-  font-size: 16px;
+  font-size: 15px;
   letter-spacing: normal;
 }
 #guide .caution {
@@ -85,7 +107,7 @@
 #guide .tabs,
 .guide-note {
   border-top: 1px solid var(--edge);
-  padding-top: 16px;
+  padding-top: 14px;
   margin-top: 0;
 }
 #guide .guide-note {
@@ -95,10 +117,16 @@
   margin: 15px 0;
 }
 #guide .risk input[readonly] {
-  background: var(--bg);
+  background: var(--soft-grey);
 }
-#guide .funds {
+.funds {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.fund-card form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  align-items: end;
 }
 @media (max-width: 850px) {
   #guide > details > form:not([hidden]) {
@@ -107,10 +135,10 @@
   #guide fieldset {
     padding: 12px;
   }
-  #guide .plan-facts {
+  .plan-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  #guide .plan-facts dd {
+  .plan-facts dd {
     font-size: 14px;
   }
 }
