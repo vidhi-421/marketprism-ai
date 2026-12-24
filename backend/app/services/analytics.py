@@ -317,7 +317,26 @@ def target_arrival_analysis(
             reference_price=last,
             horizon_days=horizon_days,
         )
-    direction = "up" if target_price >= last else "down"
+    if target_price == last:
+        return dict(
+            abstained=False,
+            evidence="SCENARIO_ONLY",
+            seed=seed,
+            direction="at_target",
+            already_reached=True,
+            reference_price=last,
+            target_price=target_price,
+            required_return=0.0,
+            horizon_days=horizon_days,
+            empirical_windows=max(0, len(closes) - horizon_days),
+            empirical_hit_probability=1.0,
+            mc_paths=paths,
+            mc_hit_probability=1.0,
+            mc_miss_probability=0.0,
+            mc_time_to_hit=dict(p25_days=0.0, median_days=0.0, p75_days=0.0),
+            disclaimer="Target equals current reference price (boundary condition: reached at t=0).",
+        )
+    direction = "up" if target_price > last else "down"
     ratio = target_price / last
     # Empirical first-passage over trailing observed windows of length horizon_days
     emp_hits = []

@@ -123,4 +123,3 @@ def test_notifications_migration_rls_and_immutability():
                     )
         finally:
             db.rollback()
-
