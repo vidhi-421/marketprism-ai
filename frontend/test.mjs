@@ -158,3 +158,97 @@ test("pattern descriptions carry shape confidence", () => {
     /80.0% shape confidence. Long lower wick/,
   );
 });
+import {
+  sma,
+  ema,
+  bollinger,
+  rollingVwap,
+  windowSummary,
+  normalizedSeries,
+} from "./src/chart.js";
+import { trendBadge, statusKind, explainReason, fixedNum } from "./src/model.js";
+import { mlMetricsRows } from "./src/ml.js";
+
+test("technical overlay helpers compute accurate values on verified bars", () => {
+  const bars = Array.from({ length: 5 }, (_, i) => ({
+    timestamp: `2025-01-0${i + 1}`,
+    open: 100 + i,
+    high: 102 + i,
+    low: 98 + i,
+    close: 100 + i,
+    volume: 100,
+  }));
+  assert.deepEqual(sma(bars, 3), [null, null, 101, 102, 103]);
+  const e = ema(bars, 3);
+  assert.equal(e[0], null);
+  assert.equal(e[1], null);
+  assert.equal(e[2], 101);
+  assert.equal(e[3], 102);
+  const bb = bollinger(bars, 3, 2);
+  assert.equal(bb.upper[1], null);
+  assert.ok(bb.upper[4] > 103 && bb.lower[4] < 103);
+  const v = rollingVwap(bars, 2);
+  assert.equal(v[0], 100);
+  assert.equal(v[1], 100.5);
+});
+
+test("windowSummary and normalizedSeries handle edge cases honestly", () => {
+  assert.equal(windowSummary([]), null);
+  assert.deepEqual(normalizedSeries([]), []);
+  const bars = [
+    { timestamp: "2025-01-01", open: 100, high: 105, low: 95, close: 100, volume: 1000 },
+    { timestamp: "2025-01-02", open: 100, high: 112, low: 99, close: 110, volume: 2000 },
+  ];
+  const s = windowSummary(bars);
+  assert.equal(s.sessions, 2);
+  assert.ok(Math.abs(s.returnPct - 10) < 1e-9);
+  assert.equal(s.high, 112);
+  assert.equal(s.low, 95);
+  assert.equal(s.avgVolume, 1500);
+  const n = normalizedSeries(bars);
+  assert.equal(n[0].value, 0);
+  assert.ok(Math.abs(n[1].value - 10) < 1e-9);
+});
+
+test("trend badges, status normalization, and bilingual abstention reasons", () => {
+  assert.deepEqual(trendBadge("up"), { key: "bullish", text: "Bullish" });
+  assert.deepEqual(trendBadge("down"), { key: "bearish", text: "Bearish" });
+  assert.deepEqual(trendBadge("sideways"), { key: "sideways", text: "Sideways" });
+  assert.equal(trendBadge("unknown"), null);
+  assert.equal(statusKind("HISTORICAL", true), "STALE");
+  assert.equal(statusKind("weird"), "UNAVAILABLE");
+  assert.match(explainReason("feature_drift", "english"), /drift limit/i);
+  assert.match(explainReason("feature_drift", "hinglish"), /training data/i);
+  assert.equal(fixedNum(0.123456, 3), "0.123");
+  assert.equal(fixedNum(null, 3), "—");
+});
+
+test("mlMetricsRows renders full classification and regression evaluation fields", () => {
+  const rows = mlMetricsRows({
+    xgboost: {
+      n: 42,
+      accuracy: 0.619,
+      precision: 0.65,
+      recall: 0.58,
+      f1: 0.613,
+      mae: 0.0123,
+      rmse: 0.0189,
+      brier: 0.221,
+      coverage: 0.88,
+    },
+  });
+  assert.deepEqual(rows, [
+    [
+      "xgboost",
+      "42",
+      "61.9%",
+      "65.0%",
+      "58.0%",
+      "61.3%",
+      "0.0123",
+      "0.0189",
+      "0.2210",
+      "88.0%",
+    ],
+  ]);
+});

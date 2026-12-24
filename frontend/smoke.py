@@ -1,4 +1,4 @@
-"""Optional isolated browser smoke check of the built site. All requests are intercepted."""
+"""Isolated browser smoke check of the built site. All requests are intercepted."""
 
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).parent / "dist"
+watchlist_state = set()
 
 
 def respond(route):
@@ -15,6 +16,68 @@ def respond(route):
     path = url.path
     if not path.startswith("/v1/"):
         return route.fulfill(path=root / (path[1:] or "index.html"))
+    if path == "/v1/market/overview":
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "security_count": 2,
+                "listing_count": 4,
+                "issue_count": 0,
+                "sectors": ["Technology", "Banking"],
+            }
+        )
+    if path == "/v1/reliability/status":
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "status": "ok",
+                "clock": "frozen demo replay",
+                "issues": [],
+            }
+        )
+    if path == "/v1/monitor/database":
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "database": "in-memory",
+                "migrations": "not configured",
+            }
+        )
+    if path == "/v1/monitor/automation":
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "status": "disabled",
+                "delivery_enabled": False,
+            }
+        )
+    if path == "/v1/accuracy":
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "evaluated": 0,
+                "accuracy": None,
+                "mae": None,
+                "rmse": None,
+                "brier": None,
+            }
+        )
+    if path == "/v1/private/watchlist":
+        return route.fulfill(
+            json={"data_status": "HISTORICAL", "items": sorted(watchlist_state)}
+        )
+    if path.startswith("/v1/private/watchlist/"):
+        isin = path.rsplit("/", 1)[-1]
+        if route.request.method == "PUT":
+            watchlist_state.add(isin)
+        elif route.request.method == "DELETE":
+            watchlist_state.discard(isin)
+        return route.fulfill(
+            json={"data_status": "HISTORICAL", "isin": isin, "watching": isin in watchlist_state}
+        )
+    if path == "/v1/private/notifications":
+        payload = route.request.post_data_json
+        return route.fulfill(json={"data_status": "HISTORICAL", "consent": payload["consent"]})
     if path == "/v1/securities":
         return route.fulfill(
             json={
@@ -25,37 +88,74 @@ def respond(route):
                         "isin": "fixture",
                         "sector": "Test sector",
                         "listings": {"NSE": "TEST"},
-                    }
+                    },
+                    {
+                        "name": "Peer Co",
+                        "isin": "peer",
+                        "sector": "Banking",
+                        "listings": {"NSE": "PEER"},
+                    },
                 ],
-                "total": 1,
+                "total": 2,
             }
         )
     if path.endswith("/candles"):
+        is_peer = "/peer/" in path
         return route.fulfill(
             json={
-                "isin": "fixture",
+                "isin": "peer" if is_peer else "fixture",
                 "exchange": "NSE",
-                "source_timestamp": "2025-01-12",
+                "source_timestamp": "2025-01-25",
                 "source": "Fixture",
                 "data_status": "DEMO" if "demo" in url.query else "HISTORICAL",
                 "candles": [
                     {
                         "timestamp": f"2025-01-{i:02}",
-                        "open": 100 + i,
-                        "high": 102 + i,
-                        "low": 98 + i,
-                        "close": 101 + i % 3 + i - 2,
-                        "volume": 100 * i,
+                        "open": round(100 + i * (1.2 if is_peer else 0.8), 2),
+                        "high": round(
+                            max(
+                                100 + i * (1.2 if is_peer else 0.8),
+                                101 + i % 3 + i * (1.1 if is_peer else 0.85) - 1,
+                            )
+                            + 2,
+                            2,
+                        ),
+                        "low": round(
+                            min(
+                                100 + i * (1.2 if is_peer else 0.8),
+                                101 + i % 3 + i * (1.1 if is_peer else 0.85) - 1,
+                            )
+                            - 2,
+                            2,
+                        ),
+                        "close": round(101 + i % 3 + i * (1.1 if is_peer else 0.85) - 1, 2),
+                        "volume": 1000 + 100 * i,
                     }
-                    for i in range(1, 13)
+                    for i in range(1, 25)
                 ],
+            }
+        )
+    if path.endswith("/indicators"):
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "sample_size": 60,
+                "source": "Fixture",
+                "source_timestamp": "2025-01-25",
+                "indicators": {
+                    "rsi14": 55.2,
+                    "macd": 1.4,
+                    "atr14": 3.1,
+                    "vwap20_typical": 112.5,
+                    "volume_ratio": 1.15,
+                },
             }
         )
     if path == "/v1/desk/filters":
         return route.fulfill(
             json={
                 "filters": {
-                    "sector": [],
+                    "sector": ["Test sector", "Banking"],
                     "industry": [],
                     "market_cap": [],
                     "liquidity": [],
@@ -70,14 +170,41 @@ def respond(route):
                     {
                         "isin": "fixture",
                         "name": "Fixture",
+                        "sector": "Test sector",
                         "exchange": "NSE",
                         "listings": {"NSE": "TEST"},
                         "confidence": 0.7,
                         "trend": "up",
-                        "source_timestamp": "2025-01-02",
+                        "source_timestamp": "2025-01-25",
                     }
                 ],
                 "total": 1,
+            }
+        )
+    if path == "/v1/desk/fixture/disclosures":
+        if "kind=news" in url.query:
+            return route.fulfill(
+                json={
+                    "data_status": "HISTORICAL",
+                    "source": "NSE issuer disclosures",
+                    "source_timestamp": "2025-01-24T10:00:00Z",
+                    "items": [
+                        {
+                            "headline": "Board approves quarterly financial results",
+                            "source": "NSE issuer disclosures",
+                            "source_timestamp": "2025-01-24T10:00:00Z",
+                            "received_timestamp": "2025-01-24T10:02:00Z",
+                        }
+                    ],
+                }
+            )
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "source": "NSE issuer disclosures",
+                "abstained": True,
+                "reason": "stale_disclosure",
+                "items": [],
             }
         )
     if path == "/v1/planning/profile":
@@ -213,17 +340,53 @@ def respond(route):
         return route.fulfill(
             json={
                 "data_status": "HISTORICAL",
-                "source_timestamp": "2025-01-02",
-                "version": "fixture",
+                "source_timestamp": "2025-01-25",
+                "version": "daily-purged-v2",
+                "dataset": "abcdef1234567890",
                 "abstained": True,
-                "models": {"60D": {"abstained": True, "reasons": ["Too few sessions"]}},
+                "models": {
+                    "1D": {
+                        "selected": "xgboost",
+                        "seed": 421,
+                        "drift_z": 1.42,
+                        "independent_origins": 34,
+                        "abstained": True,
+                        "reasons": ["baseline_not_beaten", "not_promoted"],
+                        "importance": {"rsi14": 0.45, "momentum20": 0.31, "volume_ratio": 0.19},
+                        "holdout": {
+                            "xgboost": {
+                                "n": 34,
+                                "accuracy": 0.588,
+                                "precision": 0.61,
+                                "recall": 0.55,
+                                "f1": 0.578,
+                                "mae": 0.014,
+                                "rmse": 0.021,
+                                "brier": 0.241,
+                                "coverage": 0.88,
+                            },
+                            "frequency": {
+                                "n": 34,
+                                "accuracy": 0.59,
+                                "precision": 0.59,
+                                "recall": 1.0,
+                                "f1": 0.742,
+                                "mae": 0.015,
+                                "rmse": 0.022,
+                                "brier": 0.24,
+                                "coverage": 0.9,
+                            },
+                        },
+                    },
+                    "60D": {"abstained": True, "selected": "logistic", "reasons": ["insufficient_independent_origins"]},
+                },
             }
         )
     if path.endswith(("/analysis", "/backtest")):
         return route.fulfill(
             json={
                 "data_status": "HISTORICAL",
-                "source_timestamp": "2025-01-02",
+                "source_timestamp": "2025-01-25",
                 "explanation": {
                     "provider": "Local",
                     "english": "Verified explanation",
@@ -310,6 +473,9 @@ if __name__ == "__main__":
         page.goto("https://desk.test/")
         page.get_by_text("DEMO", exact=False).first.wait_for()
         page.locator("#plot svg").wait_for()
+        page.locator("#windowStats").wait_for()
+        page.locator("#compare svg").wait_for()
+        page.locator("#systemPanel").get_by_text("2 securities").wait_for()
         assert page.locator("html").get_attribute("data-theme") == "light"
         page.locator("#theme").click()
         page.reload()
@@ -325,17 +491,22 @@ if __name__ == "__main__":
         page.locator("#heat").get_by_text("No verified listings.").wait_for()
         page.locator(".exchanges label").first.click()
         page.locator("#plot svg").wait_for()
+        # Overlay toggle check
+        page.locator("#overlays button[data-overlay='sma20']").click()
+        page.locator("#plot polyline.overlay-sma").wait_for()
         page.locator("#advanced").click()
         page.locator("#ohlc").wait_for()
         page.locator("#period button").first.click()
         page.locator("#chartStyle button").last.click()
-        page.locator("#plot polyline").wait_for()
+        page.locator("#plot polyline.series").wait_for()
         assert "5 sessions" in page.locator("#plot svg").get_attribute("aria-label")
+        # Intraday controls remain disabled
+        for tf in ("1m", "5m", "15m"):
+            assert page.locator(f"#intradayControls button[data-intraday='{tf}']").is_disabled()
+        # Check responsive viewports
         for width in (1440, 768, 375):
             page.set_viewport_size({"width": width, "height": 850})
-            assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), (
-                width
-            )
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), width
             page.locator("#menu").click()
             if width < 1000:
                 page.locator("#nav").wait_for()
@@ -350,8 +521,28 @@ if __name__ == "__main__":
         page.locator("#access button").click()
         page.locator("#list").get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
+        page.locator("#trendBadge").get_by_text("Sideways").wait_for()
+        # Verify ML dashboard full metrics & Hinglish abstention
+        ml = page.locator("#mlDashboard")
+        ml.get_by_text("Precision").first.wait_for()
+        ml.get_by_text("RMSE").first.wait_for()
+        ml.get_by_text("rsi14").wait_for()
+        ml.get_by_text("Why 1D abstained:").wait_for()
+        page.locator("#mlLang").click()
+        ml.get_by_text("Abstention ka kaaran (1D):").wait_for()
+        ml.get_by_text("60D", exact=True).click()
+        ml.get_by_text("Abstention ka kaaran (60D):").wait_for()
+        page.locator("#mlLang").click()
+        # Verify watchlist add/remove
+        page.locator("#watchToggle").click()
+        page.locator("#watchBody").get_by_text("fixture").wait_for()
+        page.locator("#watchToggle").get_by_text("Saved in watchlist").wait_for()
+        # Verify news/disclosures structured cards
+        page.locator("#filings").get_by_text("Board approves quarterly financial results").wait_for()
+        page.locator("#filings").get_by_text("STALE").first.wait_for()
+        # Existing Historical model comparison details check
         page.get_by_text("Historical model comparison").click()
-        page.get_by_text("Insufficient evidence · Too few sessions").wait_for()
+        page.get_by_text("daily-purged-v2").first.wait_for()
         page.get_by_text("Historical model comparison").click()
         page.locator("#detail").get_by_text(
             "Verified explanation", exact=False
@@ -383,6 +574,21 @@ if __name__ == "__main__":
         page.get_by_text("Fixture · Historical replay").wait_for()
         page.set_viewport_size({"width": 375, "height": 800})
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
+        # Capture screenshots in scratch folder if requested via env
+        import os
+        shot_dir = os.environ.get("SMOKE_SHOTS")
+        if shot_dir:
+            sd = Path(shot_dir)
+            sd.mkdir(parents=True, exist_ok=True)
+            page.set_viewport_size({"width": 1440, "height": 960})
+            page.evaluate("window.scrollTo(0, 0)")
+            page.screenshot(path=str(sd / "desktop-light.png"), full_page=True)
+            page.locator("#theme").click()
+            page.screenshot(path=str(sd / "desktop-dark.png"), full_page=True)
+            page.locator("#theme").click()
+            page.set_viewport_size({"width": 375, "height": 812})
+            page.evaluate("window.scrollTo(0, 0)")
+            page.screenshot(path=str(sd / "mobile-light.png"), full_page=True)
         assert not errors, errors
         browser.close()
         print("Dashboard smoke test passed")
