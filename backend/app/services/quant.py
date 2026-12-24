@@ -167,7 +167,12 @@ def models():
 
 
 def experiment(
-    x: np.ndarray, prices: np.ndarray, names: list[str], h: int
+    x: np.ndarray,
+    prices: np.ndarray,
+    names: list[str],
+    h: int,
+    *,
+    targets: np.ndarray | None = None,
 ) -> tuple[dict, dict]:
     if (
         h not in HORIZONS
@@ -177,7 +182,11 @@ def experiment(
         or np.any(prices <= 0)
     ):
         raise ValueError("Invalid feature matrix")
-    y = prices[h:] / prices[:-h] - 1
+    y = prices[h:] / prices[:-h] - 1 if targets is None else targets
+    if targets is not None and (
+        targets.shape != prices.shape or not np.isfinite(targets).all()
+    ):
+        raise ValueError("Invalid labels")
     train, cal, validation, test = partitions(len(y), h)
     train, prob_cal = calibration_split(train, h)
     up = (y > 0).astype(int)
@@ -240,7 +249,7 @@ def experiment(
     p = float(probability[best][-1])
     r = float(expected[best][-1])
     lo, hi = map(float, bounds[best] + r)
-    reasons = []
+    reasons = [] if targets is None else ["evaluation_only"]
     for split in (validation_scores, holdout):
         if split[best]["brier"] >= min(split[k]["brier"] for k in BASE) or split[best][
             "accuracy"
