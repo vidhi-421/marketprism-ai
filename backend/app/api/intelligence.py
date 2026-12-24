@@ -72,6 +72,7 @@ def models(request: Request, isin: str, exchange: Exchange):
 class Simulation(BaseModel, extra="forbid", allow_inf_nan=False):
     monthly: float = Field(gt=0, le=1e10, strict=True)
     goal: float | None = Field(default=None, gt=0, le=1e12, strict=True)
+    lump_sum: float | None = Field(default=None, gt=0, le=1e12, strict=True)
 
 
 @router.post("/mutual-funds/{scheme_id}/history")
@@ -88,7 +89,9 @@ def history(request: Request, scheme_id: SchemeID, scenario: Simulation):
             ).fetchall()
         if not rows or not 0 <= (today() - rows[-1][0]).days <= 7:
             return unavailable(request, "Missing or stale NAV")
-        result = metrics(rows, scenario.monthly, scenario.goal)
+        result = metrics(
+            rows, scenario.monthly, scenario.goal, lump_sum=scenario.lump_sum
+        )
     except (ValueError, ArithmeticError, HTTPException):
         return unavailable(request, "Insufficient verified NAV history")
     request.state.chat_status = "HISTORICAL"

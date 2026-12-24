@@ -6,7 +6,7 @@ from math import ceil, log, sqrt
 from statistics import stdev
 
 
-def metrics(rows, monthly, goal):
+def metrics(rows, monthly, goal, *, lump_sum=None):
     if len(rows) < 2 or any(
         not 0 < (b[0] - a[0]).days <= 7 for a, b in zip(rows, rows[1:])
     ):
@@ -26,6 +26,8 @@ def metrics(rows, monthly, goal):
     month = None
     count = 0
     hit = None
+    lump_units = (lump_sum / nav[0]) if lump_sum and lump_sum > 0 else None
+    lump_hit = None
     for i, (d, v) in enumerate(zip(days, nav)):
         peak = max(peak, v)
         drawdown = min(drawdown, v / peak - 1)
@@ -38,8 +40,10 @@ def metrics(rows, monthly, goal):
             units += monthly / v
         if goal and units * v >= goal and hit is None:
             hit = d
+        if goal and lump_units and lump_units * v >= goal and lump_hit is None:
+            lump_hit = d
     returns = [log(b / a) for a, b in zip(nav, nav[1:])]
-    return dict(
+    result = dict(
         data_status="HISTORICAL",
         source=rows[-1][1]["source"],
         source_timestamp=days[-1],
@@ -65,3 +69,12 @@ def metrics(rows, monthly, goal):
             months_without_growth=ceil(goal / monthly) if goal else None,
         ),
     )
+    if lump_sum is not None and lump_units is not None:
+        ending = round(lump_units * nav[-1], 2)
+        result["hypothetical_lump_sum"] = dict(
+            paid=round(lump_sum, 2),
+            ending_value=ending,
+            absolute_return=(ending / lump_sum - 1.0) if lump_sum > 0 else None,
+            goal_first_reached=lump_hit,
+        )
+    return result

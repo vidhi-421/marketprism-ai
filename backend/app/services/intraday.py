@@ -13,7 +13,7 @@ MINUTE = timedelta(minutes=1)
 
 def sessions(bars, calendar, minutes, as_of):
     """Calendar maps Indian session dates to (local open, exclusive close) times."""
-    if minutes not in (1, 5, 15) or as_of.utcoffset() is None or not calendar:
+    if minutes not in (1, 5, 15, 30) or as_of.utcoffset() is None or not calendar:
         raise ValueError("Invalid interval, clock or calendar")
     clock = as_of.astimezone(IST)
     iterator = iter(bars)
