@@ -18,7 +18,15 @@ from psycopg.types.json import Jsonb
 
 from app.adapters.exchanges import Prices, field, identity, rows, today
 from app.db.store import connection
-from app.services.quant import HORIZONS, VERSION, adjusted, digest, experiment, matrix
+from app.services.quant import (
+    HORIZONS,
+    VERSION,
+    adjusted,
+    digest,
+    experiment,
+    matrix,
+    readiness,
+)
 
 
 def parse(row):
@@ -125,9 +133,13 @@ def ingest(db, path, checksum):
     if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
         raise ValueError("Digest mismatch")
     n = 0
+    keys = set()
     with inputs(path) as stream:
         for row in stream:
             series, day, item = parse(row)
+            if (series, day) in keys:
+                raise ValueError("Duplicate observation in file")
+            keys.add((series, day))
             cur = db.execute(
                 "insert into marketprism_quant.observations(series,day,payload,digest) values(%s,%s,%s,%s) on conflict do nothing",
                 (series, day, Jsonb(item), checksum),
@@ -147,7 +159,7 @@ def ingest(db, path, checksum):
     return n
 
 
-def dataset(db, series):
+def dataset(db, series, *, quality=False):
     venue, isin = series.split(":")
     if venue not in ("NSE", "BSE") or identity(isin) != isin:
         raise ValueError("Invalid series")
@@ -160,6 +172,17 @@ def dataset(db, series):
     ).fetchall()
     missing = sum(1 for _, raw, event in data if not event or not raw)
     gaps = sum((b[0] - a[0]).days > 5 for a, b in zip(data, data[1:]))
+    if quality:
+        print(
+            json.dumps(
+                dict(
+                    missing_prices=[str(d) for d, r, _ in data if not r],
+                    missing_factors=[str(d) for d, _, e in data if not e],
+                    gaps=gaps,
+                    horizons=readiness(len(data) - missing),
+                )
+            )
+        )
     if missing or gaps or not data:
         raise ValueError(f"Unmatched sessions={missing}, gaps={gaps}, rows={len(data)}")
     for day, raw, _ in data:
@@ -284,7 +307,7 @@ def main():
         elif args.command == "import" and args.file:
             print("Verified observations", ingest(db, args.file, args.sha256))
         elif args.command == "quality" and args.series:
-            data = dataset(db, args.series)
+            data = dataset(db, args.series, quality=True)
             adjusted(data)
             print("Matched sessions", len(data), data[0][0], data[-1][0])
         elif args.command in ("train", "evaluate") and args.series:

@@ -49,10 +49,19 @@ def test_no_future_input(inputs):
 def test_fixture(h, inputs):
     pytest.importorskip("lightgbm")
     names, x, prices = inputs
+    if h == 60:
+        # The original long-horizon probability block contains only up labels.
+        with pytest.raises(ValueError, match="Insufficient class support"):
+            experiment(x, prices, names, h)
+        bars, sector = adjusted(fixture(2400))
+        names, x = matrix(bars, sector)
+        prices = np.array([b.close for b in bars])[-len(x) :]
     parts = partitions(len(prices) - h, h)
     for a, b in zip(parts, parts[1:]):
         assert a[-1] + h < b[0]
     result, artifact = experiment(x, prices, names, h)
+    bounds = list(result["split_bounds"].values())
+    assert all(a[1] + h < b[0] for a, b in zip(bounds, bounds[1:]))
     assert artifact["names"] == names and result["abstained"]
     assert "probability_up" not in result
     assert len(result["holdout"]) == 6 and len(result["walk_forward"]) == 3
@@ -112,6 +121,20 @@ def test_rolling_reference():
     assert rolling["maximum_drawdown50"] == pytest.approx(
         min(close / np.maximum.accumulate(close) - 1)
     )
+
+
+def test_minimum_observations():
+    from app.services.quant import WINDOW, calibration_split, readiness
+
+    for h in HORIZONS:
+        counts = readiness(0)[f"{h}D"]
+        for key in ("fit", "evidence"):
+            n = counts["minimum_" + key] - WINDOW + 1 - h
+            train, _, _, test = partitions(n, h)
+            calibration_split(train, h)
+            if key == "evidence":
+                assert len(test[::h]) >= 30
+            assert readiness(n + WINDOW + h - 2)[f"{h}D"]["missing_" + key] == 1
 
 
 def test_short_input():

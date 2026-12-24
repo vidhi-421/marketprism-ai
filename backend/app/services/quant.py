@@ -9,7 +9,7 @@ import numpy as np
 
 from app.services.technical import WINDOW, features
 
-VERSION = "daily-purged-v1"
+VERSION = "daily-purged-v2"
 SEED = 421
 HORIZONS = (1, 5, 20, 60)
 BASE = ("frequency", "persistence")
@@ -97,6 +97,39 @@ def partitions(n, h):
     return parts
 
 
+def calibration_split(pool, h):
+    size = max(40, len(pool) // 5)
+    fit = pool[: -(size + h)]
+    if len(fit) < 120:
+        raise ValueError("Insufficient purged history")
+    return fit, pool[-size:]
+
+
+def readiness(count):
+    """Structural minima only. Class balance and evidence gates still apply."""
+    result = {}
+    for h in HORIZONS:
+        n = 2 * (160 + 2 * h)
+        while True:
+            try:
+                train, _, _, test = partitions(n, h)
+                calibration_split(train, h)
+            except ValueError:
+                n += 1
+                continue
+            break
+        required = n + h + WINDOW - 1
+        # ceil(n/5) holdout origins, at least 30 spaced h apart
+        evidence = max(required, 145 * h + 1 + h + WINDOW - 1)
+        result[f"{h}D"] = dict(
+            minimum_fit=required,
+            missing_fit=max(0, required - count),
+            minimum_evidence=evidence,
+            missing_evidence=max(0, evidence - count),
+        )
+    return result
+
+
 def scores(actual, p, est, lo, hi):
     up = actual > 0
     pred = p >= 0.5
@@ -146,8 +179,9 @@ def experiment(
         raise ValueError("Invalid feature matrix")
     y = prices[h:] / prices[:-h] - 1
     train, cal, validation, test = partitions(len(y), h)
+    train, prob_cal = calibration_split(train, h)
     up = (y > 0).astype(int)
-    for idx in (train, cal):
+    for idx in (train, prob_cal, cal):
         if min(np.bincount(up[idx], minlength=2)) < 10:
             raise ValueError("Insufficient class support")
     from lightgbm import LGBMClassifier
@@ -171,7 +205,7 @@ def experiment(
             if isinstance(model, LGBMClassifier)
             else np.asarray(model.predict_proba(z))[:, 1:2]
         )
-        mapping = LogisticRegression(random_state=SEED).fit(raw[cal], up[cal])
+        mapping = LogisticRegression(random_state=SEED).fit(raw[prob_cal], up[prob_cal])
         calibration[key] = mapping
         probability[key] = mapping.predict_proba(raw)[:, 1]
         weights = (
@@ -231,6 +265,11 @@ def experiment(
             reasons.append("sparse_walk_forward_fold")
             folds.append(dict(abstained=True))
             continue
+        past, fold_cal = calibration_split(past, h)
+        if min(np.bincount(up[fold_cal], minlength=2)) < 10:
+            reasons.append("sparse_walk_forward_fold")
+            folds.append(dict(abstained=True))
+            continue
         transform = StandardScaler().fit(x[past])
         inputs = np.asarray(transform.transform(x[: int(block[-1]) + 1]))
         refit = models()[best]
@@ -240,7 +279,9 @@ def experiment(
             if isinstance(refit, LGBMClassifier)
             else np.asarray(refit.predict_proba(inputs))[:, 1:2]
         )
-        scale = LogisticRegression(random_state=SEED).fit(values[recent], up[recent])
+        scale = LogisticRegression(random_state=SEED).fit(
+            values[fold_cal], up[fold_cal]
+        )
         prob = scale.predict_proba(values)[:, 1]
         avg_up = fmean(y[past][up[past] == 1])
         avg_down = fmean(y[past][up[past] == 0])
@@ -266,6 +307,13 @@ def experiment(
         seed=SEED,
         horizon=h,
         selected=best,
+        split_bounds={
+            k: [int(idx[0]), int(idx[-1])]
+            for k, idx in zip(
+                ("train", "probability", "residual", "validation", "test"),
+                (train, prob_cal, cal, validation, test),
+            )
+        },
         validation=validation_scores,
         holdout=holdout,
         walk_forward=folds,
