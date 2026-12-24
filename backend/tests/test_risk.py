@@ -139,6 +139,13 @@ def test_volatility_bands(observations, atr, level):
     assert d["risk_level"] == level and d["stop_loss_reference"] == 100 - 2 * atr
 
 
+def test_overlapping_targets_do_not_enable_kelly(observations):
+    for row in observations["forecasts"]["1D"]["history"]:
+        row["origin"] -= timedelta(days=4)
+    data = client.get(path + "?exchange=NSE").json()
+    assert data["abstained"] and data["outcomes"] == 6 and data["kelly"] is None
+
+
 def test_api_uses_realized_returns_only(observations):
     response = client.post(
         path,

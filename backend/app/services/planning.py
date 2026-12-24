@@ -29,6 +29,7 @@ class Profile(
     monthly_income: Amount
     monthly_expenses: Amount
     emi: Amount
+    liabilities_due: Amount | None = None
     savings: Amount
     emergency_fund: Amount
     financial_goal: str = Field(min_length=1, max_length=100)
@@ -69,6 +70,7 @@ def assess(p: Profile):
     liquid = capped_amount(
         p.savings, max(0, 100 - p.stock_exposure - p.mutual_fund_exposure) / 100
     )
+    liquid = max(0, round(liquid - (p.liabilities_due or 0), 2))
     short = p.timeline_months < RULES["minimum_timeline_months"]
     warnings = []
     if surplus <= 0:
@@ -131,6 +133,34 @@ def assess(p: Profile):
         hinglish=" ".join(w[1] for w in warnings)
         or "Research ke liye risk aur evidence compare karein.",
         monthly_surplus=surplus,
+        emergency_coverage_months=p.emergency_fund / expenses if expenses else None,
+        information_warnings=(
+            ["Near-term liabilities unknown. Cash capacity may be overstated."]
+            if p.liabilities_due is None
+            else []
+        )
+        + (["No positive income for debt ratio."] if ratio is None else [])
+        + (
+            ["Goal funding exceeds available monthly budget."]
+            if contribution > min(surplus, p.monthly_investable)
+            else []
+        ),
+        remaining_liquid_savings=round(liquid - maximum, 2),
+        risk_capacity_inr=min(
+            capped_amount(p.savings, p.loss_budget_percent / 100), liquid
+        )
+        if ready
+        else 0,
+        stress=[
+            dict(
+                decline=d,
+                loss_inr=round(maximum * d, 2),
+                exceeds_budget=round(maximum * d, 2)
+                > capped_amount(p.savings, p.loss_budget_percent / 100),
+                goal_extra_per_month=round(maximum * d / p.timeline_months, 2),
+            )
+            for d in (0.05, 0.1, 0.15, 0.2, 0.3, 0.5)
+        ],
         debt_to_income=ratio,
         emergency_target=target,
         emergency_gap=gap,

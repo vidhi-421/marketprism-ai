@@ -17,7 +17,7 @@ export function impactRows(scenario) {
   const rows = scenario.at_stop
     ? [scenario.at_stop, ...scenario.declines]
     : scenario.declines;
-  return rows.map((x) => [
+  return [...rows, ...(scenario.stress || [])].map((x) => [
     (x === scenario.at_stop ? "Reference · " : "") + pct(x.decline),
     rupees(x.loss_inr),
     pct(x.portfolio_loss),

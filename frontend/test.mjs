@@ -16,6 +16,13 @@ test("optional notes display only the selected language and retain the disclaime
   );
   assert.match(noteText(data, "english"), /English text/);
 });
+test("larger hypothetical shocks remain separate from existing scenarios", () => {
+  const rows = impactRows({
+    declines: [{ decline: 0.1, loss_inr: 10, portfolio_loss: 0.01 }],
+    stress: [{ decline: 0.5, loss_inr: 50, portfolio_loss: 0.05 }],
+  });
+  assert.deepEqual(rows[1], ["50.0%", "₹50.00", "5.0%"]);
+});
 test("chart accepts only ordered, valid bars with an available status", () => {
   const bar = {
     timestamp: "2025-01-01",

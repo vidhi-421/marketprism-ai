@@ -1,8 +1,8 @@
 """Fixed-window, end-of-day research. No provider, LLM or replay dependencies."""
 
 from collections import Counter
-from math import isfinite
-from statistics import fmean
+from math import isfinite, log
+from statistics import fmean, pstdev, stdev
 
 from app.services.candlesticks import detect
 
@@ -24,7 +24,7 @@ def wilder(values):
     return list(smooth(values, 14, 1 / 14))[-1]
 
 
-def features(rows):
+def features(rows) -> dict:
     close = [b.close for b in rows]
     changes = [b - a for a, b in zip(close, close[1:])]
     gain = wilder([max(0, c) for c in changes])
@@ -46,6 +46,26 @@ def features(rows):
     floor = min(b.low for b in recent)
     ceiling = max(b.high for b in recent)
     width = min(0.5 * atr, (ceiling - floor) / 2)
+    sma = fmean(close[-20:])
+    sigma = pstdev(close[-20:])
+    peak = close[0]
+    drawdown = 0.0
+    for value in close:
+        peak = max(peak, value)
+        drawdown = min(drawdown, value / peak - 1)
+    returns = [log(b / a) for a, b in zip(close[-21:], close[-20:])]
+    rolling = dict(
+        sma20=sma,
+        ema20=list(smooth(close, 20, 2 / 21))[-1],
+        bollinger_upper=sma + 2 * sigma,
+        bollinger_lower=sma - 2 * sigma,
+        return_1=close[-1] / close[-2] - 1,
+        return_5=close[-1] / close[-6] - 1,
+        momentum20=close[-1] / close[-21] - 1,
+        mean_log_return20=fmean(returns),
+        volatility20=stdev(returns),
+        maximum_drawdown50=drawdown,
+    )
     metrics = dict(
         rsi14=100 * gain / (gain + loss) if gain + loss else None,
         macd=macd[-1],
@@ -59,6 +79,7 @@ def features(rows):
         raise ValueError("Undefined feature")
     return dict(
         indicators=metrics,
+        rolling=rolling,
         trend=trend,
         volume_confirmed=volume >= 1.5,
         support_zone=[floor, floor + width],
@@ -94,6 +115,9 @@ def walk_forward(rows, horizon, signals, blocked=None, *, dates=None):
     hits: Counter[str] = Counter()
     issued = {}
     history = []
+    reason = "insufficient_history"
+    confidence = None
+    count = 0
     evaluated = correct = 0
     for i in range(WINDOW - 1, len(rows)):
         past = i - horizon
@@ -131,7 +155,7 @@ def walk_forward(rows, horizon, signals, blocked=None, *, dates=None):
         else:
             issued[i] = signal
     return dict(
-        direction=issued.get(i),
+        direction=issued.get(len(rows) - 1),
         abstained=bool(reason),
         reason=reason,
         confidence=round(confidence, 4) if confidence is not None else None,
@@ -160,6 +184,7 @@ def analyze(rows, days, as_of, *, replay=False):
         raise ValueError("Missing liquidity")
     if any(abs(b.close / a.close - 1) > 0.3 for a, b in zip(rows, rows[1:])):
         raise ValueError("Possible unadjusted price break")
+    info: dict = {}
     signals: dict[int, dict[int, str | None]] = {h: {} for h in HORIZONS}
     for i in range(WINDOW - 1, len(rows)):
         window = rows[i - WINDOW + 1 : i + 1]

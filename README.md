@@ -2,6 +2,12 @@
 
 Read-only FastAPI equity research and a lightweight dashboard. The default directory and replay are **DEMO**. Private exchange-file analysis is **HISTORICAL**. The optional NSE research chat labels delayed observations separately. No messaging transport is required.
 
+## Historical models and fund analytics
+
+See the [advanced audit and runbook](backend/ADVANCED.md) for the optional PostgreSQL schema, authorized exchange-session and NAV imports, training, evaluation and deployment checklist. No Upstox token or AI credits are needed. The ordinary backend works without the ML packages. To reproduce the full tests, install both `backend/requirements.txt` and `backend/ml-requirements.txt` in a Python 3.12 environment and run `pytest -q` from `backend`. PostgreSQL tests require a disposable loopback `TEST_DATABASE_URL`, never the hosted project.
+
+The private stock page shows the historical model comparison separately from the existing technical forecasts. The planning form accepts other near-term liabilities and shows severe downside scenarios. Verified growth fund cards support hypothetical monthly contributions and a goal comparison. Missing data produces an explicit evidence gap. No model is trained by opening a page.
+
 ## Optional explanation notes
 
 In **Connect**, enable research explanations for the current authenticated session. API clients can add `explain=true` to stock analysis, risk guidance, planning assessment, mutual-fund and NSE chat requests. Without opt-in the existing responses are unchanged. DEMO never contacts explanation providers. A note's abstention applies only to the extra text. The original evidence, timestamps, warnings, abstention and calculations remain authoritative.

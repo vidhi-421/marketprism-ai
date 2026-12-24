@@ -1,0 +1,297 @@
+"""Daily educational experiments. No network, order handling or LLM dependencies."""
+
+import hashlib
+import json
+from statistics import fmean
+from types import SimpleNamespace
+
+import numpy as np
+
+from app.services.technical import WINDOW, features
+
+VERSION = "daily-purged-v1"
+SEED = 421
+HORIZONS = (1, 5, 20, 60)
+BASE = ("frequency", "persistence")
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, allow_nan=False, default=str).encode()
+    ).hexdigest()
+
+
+def matrix(rows, sectors):
+    """Each row at t is measurable at the end of t, including action effects."""
+    output = []
+    use_sector = sectors is not None
+    for i in range(WINDOW - 1, len(rows)):
+        window = rows[i + 1 - WINDOW : i + 1]
+        info = features(window)
+        m = {**info["indicators"], **info["rolling"]}
+        if m["rsi14"] is None:
+            raise ValueError("Undefined RSI")
+        price = window[-1].close
+        row = {
+            k: m[k]
+            for k in (
+                "rsi14",
+                "volume_ratio",
+                "atr_percent",
+                "return_1",
+                "return_5",
+                "momentum20",
+                "volatility20",
+                "mean_log_return20",
+                "maximum_drawdown50",
+            )
+        }
+        for k in (
+            "sma20",
+            "ema20",
+            "bollinger_upper",
+            "bollinger_lower",
+            "vwap20_typical",
+        ):
+            row[k] = m[k] / price - 1
+        row["macd_gap"] = (m["macd"] - m["signal9"]) / price
+        row["distance_support"] = price / info["support_zone"][0] - 1
+        row["distance_resistance"] = info["resistance_zone"][1] / price - 1
+        row["patterns"] = len(info["patterns"])
+        if use_sector:
+            row["relative_sector20"] = m["momentum20"] - (
+                sectors[i] / sectors[i - 20] - 1
+            )
+        output.append(row)
+    if not output:
+        raise ValueError("Insufficient history")
+    return list(output[0]), np.array([list(r.values()) for r in output], dtype=float)
+
+
+def adjusted(records):
+    bars = []
+    sectors = []
+    price_scale = volume_scale = 1.0
+    for day, raw, event in records:
+        price_scale /= event["price_factor"]
+        volume_scale *= event["share_factor"]
+        bar = SimpleNamespace(
+            **{k: raw[k] * price_scale for k in ("open", "high", "low", "close")},
+            volume=raw["volume"] * volume_scale,
+        )
+        if bars and abs(bar.close / bars[-1].close - 1) > 0.30:
+            raise ValueError("Unexplained price gap")
+        bars.append(bar)
+        sectors.append(event["sector_index"])
+    if any(sectors) and not all(sectors):
+        raise ValueError("Partial sector history")
+    return bars, sectors if all(sectors) else None
+
+
+def partitions(n, h):
+    # n labelled origins. Remove every label touching the next block.
+    cuts = [0, int(0.50 * n), int(0.65 * n), int(0.80 * n), n]
+    parts = [np.arange(a, b - h if b < n else b) for a, b in zip(cuts, cuts[1:])]
+    if min(map(len, parts)) < 40 or len(parts[0]) < 120:
+        raise ValueError("Insufficient purged history")
+    return parts
+
+
+def scores(actual, p, est, lo, hi):
+    up = actual > 0
+    pred = p >= 0.5
+    tp = int(np.sum(pred & up))
+    precision = tp / max(1, int(pred.sum()))
+    recall = tp / max(1, int(up.sum()))
+    return dict(
+        n=len(p),
+        accuracy=float(np.mean(pred == up)),
+        precision=precision,
+        recall=recall,
+        f1=2 * precision * recall / (precision + recall) if tp else 0.0,
+        brier=float(np.mean((p - up) ** 2)),
+        mae=float(np.mean(abs(est - actual))),
+        rmse=float(np.mean((est - actual) ** 2) ** 0.5),
+        coverage=float(np.mean((actual >= lo) & (actual <= hi))),
+    )
+
+
+def models():
+    from lightgbm import LGBMClassifier
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.linear_model import LogisticRegression
+    from xgboost import XGBClassifier
+
+    opts: dict = dict(n_estimators=60, max_depth=4, random_state=SEED, n_jobs=1)
+    return dict(
+        logistic=LogisticRegression(max_iter=500, random_state=SEED),
+        forest=RandomForestClassifier(**opts, min_samples_leaf=8),
+        xgboost=XGBClassifier(**opts, learning_rate=0.05),
+        lightgbm=LGBMClassifier(
+            **opts, verbosity=-1, deterministic=True, force_col_wise=True
+        ),
+    )
+
+
+def experiment(
+    x: np.ndarray, prices: np.ndarray, names: list[str], h: int
+) -> tuple[dict, dict]:
+    if (
+        h not in HORIZONS
+        or len(x) != len(prices)
+        or not np.isfinite(x).all()
+        or not np.isfinite(prices).all()
+        or np.any(prices <= 0)
+    ):
+        raise ValueError("Invalid feature matrix")
+    y = prices[h:] / prices[:-h] - 1
+    train, cal, validation, test = partitions(len(y), h)
+    up = (y > 0).astype(int)
+    for idx in (train, cal):
+        if min(np.bincount(up[idx], minlength=2)) < 10:
+            raise ValueError("Insufficient class support")
+    from lightgbm import LGBMClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
+
+    scaler = StandardScaler().fit(x[train])
+    z = np.asarray(scaler.transform(x))
+    drift = max(abs(z[-30:].mean(axis=0)))
+    candidates = models()
+    probability = {
+        "frequency": np.full(len(x), up[train].mean()),
+        "persistence": (x[:, names.index("return_1")] > 0).astype(float),
+    }
+    calibration = {}
+    importance = {}
+    for key, model in candidates.items():
+        model.fit(z[train], up[train])
+        raw = (
+            np.asarray(model.booster_.predict(z, num_threads=1)).reshape(-1, 1)
+            if isinstance(model, LGBMClassifier)
+            else np.asarray(model.predict_proba(z))[:, 1:2]
+        )
+        mapping = LogisticRegression(random_state=SEED).fit(raw[cal], up[cal])
+        calibration[key] = mapping
+        probability[key] = mapping.predict_proba(raw)[:, 1]
+        weights = (
+            abs(model.coef_[0])
+            if isinstance(model, LogisticRegression)
+            else model.feature_importances_
+        )
+        importance[key] = dict(zip(names, map(float, weights)))
+    # Select once on validation. Holdout cannot influence selection or calibration.
+    positive = fmean(y[train][up[train] == 1])
+    negative = fmean(y[train][up[train] == 0])
+    expected = {k: negative + p * (positive - negative) for k, p in probability.items()}
+    bounds = {
+        k: np.quantile(y[cal] - r[cal], [0.05, 0.95]) for k, r in expected.items()
+    }
+
+    def evaluate(idx):
+        return {
+            k: scores(
+                y[idx],
+                p[idx],
+                expected[k][idx],
+                expected[k][idx] + bounds[k][0],
+                expected[k][idx] + bounds[k][1],
+            )
+            for k, p in probability.items()
+        }
+
+    validation_scores = evaluate(validation)
+    best = min(candidates, key=lambda k: validation_scores[k]["brier"])
+    holdout = evaluate(test)
+    p = float(probability[best][-1])
+    r = float(expected[best][-1])
+    lo, hi = map(float, bounds[best] + r)
+    reasons = []
+    for split in (validation_scores, holdout):
+        if split[best]["brier"] >= min(split[k]["brier"] for k in BASE) or split[best][
+            "accuracy"
+        ] <= max(split[k]["accuracy"] for k in BASE):
+            reasons.append("baseline_not_beaten")
+        if split[best]["coverage"] < 0.8:
+            reasons.append("poor_interval_coverage")
+    if len(test[::h]) < 30:
+        reasons.append("insufficient_independent_origins")
+    if drift > 3:
+        reasons.append("feature_drift")
+    if max(p, 1 - p) < 0.6:
+        reasons.append("low_confidence")
+    # Secondary expanding-origin evaluation. Freeze the selected family.
+    # No fold may use a label touching the next calibration or test block.
+    folds = []
+    for block in np.array_split(test, 3):
+        end = int(block[0]) - h
+        recent = np.arange(end - len(cal), end)
+        past = np.arange(int(recent[0]) - h)
+        if any(min(np.bincount(up[idx], minlength=2)) < 10 for idx in (past, recent)):
+            reasons.append("sparse_walk_forward_fold")
+            folds.append(dict(abstained=True))
+            continue
+        transform = StandardScaler().fit(x[past])
+        inputs = np.asarray(transform.transform(x[: int(block[-1]) + 1]))
+        refit = models()[best]
+        refit.fit(inputs[past], up[past])
+        values = (
+            np.asarray(refit.booster_.predict(inputs, num_threads=1)).reshape(-1, 1)
+            if isinstance(refit, LGBMClassifier)
+            else np.asarray(refit.predict_proba(inputs))[:, 1:2]
+        )
+        scale = LogisticRegression(random_state=SEED).fit(values[recent], up[recent])
+        prob = scale.predict_proba(values)[:, 1]
+        avg_up = fmean(y[past][up[past] == 1])
+        avg_down = fmean(y[past][up[past] == 0])
+        estimate = avg_down + prob * (avg_up - avg_down)
+        low, high = np.quantile(y[recent] - estimate[recent], [0.05, 0.95])
+        folds.append(
+            dict(
+                train_end=int(past[-1]),
+                cal_start=int(recent[0]),
+                cal_end=int(recent[-1]),
+                test_start=int(block[0]),
+                **scores(
+                    y[block],
+                    prob[block],
+                    estimate[block],
+                    estimate[block] + low,
+                    estimate[block] + high,
+                ),
+            )
+        )
+    result: dict = dict(
+        version=VERSION,
+        seed=SEED,
+        horizon=h,
+        selected=best,
+        validation=validation_scores,
+        holdout=holdout,
+        walk_forward=folds,
+        importance=importance[best],
+        drift_z=float(drift),
+        independent_origins=len(test[::h]),
+        reasons=sorted(set(reasons)),
+        abstained=bool(reasons),
+        evidence="INSUFFICIENT_EVIDENCE" if reasons else "HISTORICAL_ONLY",
+    )
+    if not reasons:
+        result.update(
+            probability_up=p,
+            confidence=max(p, 1 - p),
+            uncertainty=min(p, 1 - p),
+            expected_return=r,
+            downside=min(1.0, max(0.0, -lo)),
+            interval90=[max(-1.0, lo), hi],
+        )
+    artifact = dict(
+        model=candidates[best],
+        scaler=scaler,
+        calibration=calibration[best],
+        names=names,
+        class_means=(negative, positive),
+        offsets=bounds[best],
+        version=VERSION,
+    )
+    return result, artifact

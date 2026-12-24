@@ -214,7 +214,95 @@ async function detail(date) {
     panel.replaceChildren();
     add(panel, "h2", name + (date ? " · Historical replay" : ""));
     add(panel, "p", label(d) + noteText(d));
+    if (!date) {
+      const box = add(panel, "details");
+      add(box, "summary", "Historical model comparison");
+      const state = add(box, "p", "Loading historical evidence…");
+      api(
+        "securities/" +
+          encodeURIComponent(isin) +
+          "/models?" +
+          query({ exchange }),
+      )
+        .then((m) => {
+          if (id !== selection) return;
+          state.textContent = label(m) + (m.version ? " · " + m.version : "");
+          if (!m.models) {
+            state.textContent += " · Insufficient evidence";
+            return;
+          }
+          table(
+            box,
+            [
+              "Horizon",
+              "Model",
+              "Up probability",
+              "Confidence",
+              "Uncertainty",
+              "Expected return",
+              "Downside",
+              "90% interval",
+              "Evidence",
+            ],
+            Object.entries(m.models).map(([h, r]) => [
+              h,
+              r.selected,
+              r.abstained ? "—" : pct(r.probability_up),
+              r.abstained ? "—" : pct(r.confidence),
+              r.abstained ? "—" : pct(r.uncertainty),
+              r.abstained ? "—" : pct(r.expected_return),
+              r.abstained ? "—" : pct(r.downside),
+              r.abstained ? "—" : r.interval90.map(pct).join(" to "),
+              r.abstained
+                ? "Insufficient evidence · " + r.reasons.join(", ")
+                : r.evidence,
+            ]),
+          );
+          for (const [h, r] of Object.entries(m.models)) {
+            if (!r.holdout) continue;
+            add(box, "h3", h + " · Holdout results");
+            table(
+              box,
+              ["Model", "Samples", "Accuracy", "Brier", "Coverage"],
+              Object.entries(r.holdout).map(([name, s]) => [
+                name,
+                s.n,
+                pct(s.accuracy),
+                s.brier.toFixed(4),
+                pct(s.coverage),
+              ]),
+            );
+          }
+        })
+        .catch(() => (state.textContent = "Historical models unavailable."));
+    }
     if (!d.indicators) return;
+    if (d.rolling) {
+      const stats = add(panel, "details");
+      add(stats, "summary", "Moving averages and historical risk");
+      const t = d.rolling;
+      table(
+        stats,
+        [
+          "SMA 20",
+          "EMA 20",
+          "Bollinger range",
+          "20-session return",
+          "Daily volatility",
+          "50-session drawdown",
+        ],
+        [
+          [
+            t.sma20.toFixed(2),
+            t.ema20.toFixed(2),
+            t.bollinger_lower.toFixed(2) + " – " + t.bollinger_upper.toFixed(2),
+            pct(t.momentum20),
+            pct(t.volatility20),
+            pct(t.maximum_drawdown50),
+          ],
+        ],
+      );
+    }
     add(
       panel,
       "h3",

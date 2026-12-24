@@ -63,6 +63,7 @@ class Impact(BaseModel):
 class Simulation(BaseModel):
     hypothetical: Literal[True] = True
     declines: list[Impact]
+    stress: list[Impact]
     at_stop: Impact | None
     sector_after: float | None
     concentration_warning: bool | None
@@ -138,6 +139,7 @@ def simulate_amount(
     after = sector + amount / capital if sector is not None else None
     return Simulation(
         declines=[impact(move) for move in (0.01, 0.03, 0.05, 0.10)],
+        stress=[impact(move) for move in (0.15, 0.20, 0.30, 0.50)],
         at_stop=impact(downside) if downside else None,
         sector_after=after,
         concentration_warning=after > 0.25 if after is not None else None,
@@ -179,7 +181,8 @@ def guidance(result: Guidance, data: dict, inputs: Scenario | None) -> Guidance:
     # Count non-flat close-to-close changes, never directional hit scores.
     changes = []
     origins = set()
-    for row in forecast["history"]:
+    previous_target = None
+    for row in sorted(forecast["history"], key=lambda r: r["origin"]):
         if row["direction"] != direction:
             continue
         origin = row["origin"]
@@ -192,6 +195,9 @@ def guidance(result: Guidance, data: dict, inputs: Scenario | None) -> Guidance:
             result.reason = "invalid_history"
             return result
         origins.add(origin)
+        if previous_target and origin < previous_target:
+            continue
+        previous_target = row["target"]
         if a != b:
             changes.append((b - a) / a)
     result.outcomes = len(changes)

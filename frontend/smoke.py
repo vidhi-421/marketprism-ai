@@ -209,6 +209,16 @@ def respond(route):
                 },
             }
         )
+    if path.endswith("/models"):
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "source_timestamp": "2025-01-02",
+                "version": "fixture",
+                "abstained": True,
+                "models": {"60D": {"abstained": True, "reasons": ["Too few sessions"]}},
+            }
+        )
     if path.endswith(("/analysis", "/backtest")):
         return route.fulfill(
             json={
@@ -340,6 +350,9 @@ if __name__ == "__main__":
         page.locator("#access button").click()
         page.locator("#list").get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
+        page.get_by_text("Historical model comparison").click()
+        page.get_by_text("Insufficient evidence · Too few sessions").wait_for()
+        page.get_by_text("Historical model comparison").click()
         page.locator("#detail").get_by_text(
             "Verified explanation", exact=False
         ).wait_for()

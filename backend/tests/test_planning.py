@@ -43,6 +43,26 @@ def calculate(**changes):
     return planning.assess(planning.Profile.model_validate(profile | changes))
 
 
+def test_liability_reserve_and_stress():
+    assert calculate(liabilities_due=115000)["remaining_liquid_savings"] == 5000
+    result = calculate(liabilities_due=125000)
+    assert result["remaining_liquid_savings"] == 0
+    assert result["maximum_monthly_allocation"] == 5000
+    assert result["emergency_coverage_months"] == 6
+    assert [i["loss_inr"] for i in result["stress"]] == [
+        250,
+        500,
+        750,
+        1000,
+        1500,
+        2500,
+    ]
+    assert result["stress"][-1]["goal_extra_per_month"] == 104.17
+    assert result["stress"][-1]["exceeds_budget"]
+    assert calculate(liabilities_due=121000)["maximum_monthly_allocation"] == 9000
+    assert not calculate(liabilities_due=131000)["ready"]
+
+
 def test_readiness():
     d = calculate()
     assert d["ready"] and d["monthly_surplus"] == 50000 and d["debt_to_income"] == 0.125

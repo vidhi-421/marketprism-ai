@@ -54,6 +54,7 @@ const sections = [
         "savings",
         "Savings including investments, excluding emergency fund (₹)",
       ],
+      ["liabilities_due", "Other liabilities due now, excluding EMI (₹)"],
       ["emergency_fund", "Emergency fund (₹)"],
       ["financial_goal", "Financial goal"],
       ["goal_remaining", "Amount still needed (₹)"],
@@ -97,7 +98,7 @@ export function FinancialProfileForm() {
         Object.assign(input, {
           type: "number",
           name: key,
-          required: true,
+          required: key !== "liabilities_due",
           min: months ? "1" : key === "loss_budget_percent" ? "0.01" : "0",
           max: months
             ? "1200"
@@ -134,6 +135,41 @@ export function ReadinessSummary(a) {
       ["Maximum acceptable loss", rupees(a.loss_budget_inr)],
     ]),
   );
+  if (a.stress) {
+    box.append(
+      facts([
+        [
+          "Reserve coverage",
+          a.emergency_coverage_months == null
+            ? "Unavailable"
+            : a.emergency_coverage_months.toFixed(1) + " months",
+        ],
+        ["Remaining liquid savings", rupees(a.remaining_liquid_savings)],
+        ["Loss capacity", rupees(a.risk_capacity_inr)],
+      ]),
+    );
+    for (const warning of a.information_warnings)
+      box.append(node("p", warning, "caution"));
+    const stress = node("details");
+    stress.append(
+      node("summary", "Goal impact of hypothetical declines"),
+      node(
+        "p",
+        "Loss on one monthly allocation and extra monthly savings to replace it by the goal date, assuming no growth.",
+      ),
+      facts(
+        a.stress.map((r) => [
+          pct(r.decline),
+          rupees(r.loss_inr) +
+            " · " +
+            rupees(r.goal_extra_per_month) +
+            "/month" +
+            (r.exceeds_budget ? " · Above loss budget" : ""),
+        ]),
+      ),
+    );
+    box.append(stress);
+  }
   if (a.debt_warning)
     box.append(
       node("p", "Debt first · Review EMI and debt payments.", "caution"),
@@ -252,7 +288,7 @@ export async function StockResearchComparison(box, api, profile, a, security) {
   }
 }
 
-function fundCard(s, p, a) {
+function fundCard(s, p, a, api) {
   const card = node("article", "", "fund-card");
   card.append(
     node("h3", s.scheme_name),
@@ -299,6 +335,68 @@ function fundCard(s, p, a) {
       );
     if (!Object.keys(weights).length) more.append(node("p", "Unavailable"));
     card.append(more);
+  }
+  if (s.option === "growth") {
+    const form = document.createElement("form");
+    const result = node("div");
+    for (const [name, caption] of [
+      ["monthly", "Hypothetical monthly SIP (₹)"],
+      ["goal", "Optional goal (₹)"],
+    ]) {
+      const wrap = node("label", caption);
+      const input = document.createElement("input");
+      Object.assign(input, {
+        name,
+        type: "number",
+        min: "0.01",
+        step: "0.01",
+        required: name === "monthly",
+        autocomplete: "off",
+      });
+      wrap.append(input);
+      form.append(wrap);
+    }
+    form.append(node("button", "Compare historical NAV"));
+    let generation = 0;
+    form.oninput = () => {
+      generation++;
+      result.replaceChildren();
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const id = ++generation;
+      const params = new FormData(form);
+      result.textContent = "Checking NAV history…";
+      try {
+        const d = await api(
+          "mutual-funds/" + encodeURIComponent(s.scheme_id) + "/history",
+          {
+            monthly: Number(params.get("monthly")),
+            goal: Number(params.get("goal")) || null,
+          },
+        );
+        if (id !== generation) return;
+        result.textContent = label(d);
+        if (d.abstained) return;
+        const sip = d.hypothetical_sip;
+        result.append(
+          facts([
+            ["CAGR", pct(d.cagr)],
+            ["Benchmark CAGR", pct(d.benchmark_cagr)],
+            ["Latest rolling year", pct(d.rolling_1y?.latest)],
+            ["Annualised volatility", pct(d.volatility)],
+            ["Maximum drawdown", pct(d.maximum_drawdown)],
+            ["Hypothetical contributions", rupees(sip.paid)],
+            ["Ending value", rupees(sip.ending_value)],
+            ["First goal date", sip.goal_first_reached || "—"],
+            ["Months at zero growth", sip.months_without_growth ?? "—"],
+          ]),
+        );
+      } catch {
+        if (id === generation) result.textContent = "NAV history unavailable.";
+      }
+    };
+    card.append(form, result);
   }
   return card;
 }
@@ -355,7 +453,8 @@ export async function MutualFundResearchComparison(box, api, p, a) {
         if (id !== request) return;
         state.textContent =
           (details.message || label(details)) + noteText(details);
-        for (const item of details.schemes) cards.append(fundCard(item, p, a));
+        for (const item of details.schemes)
+          cards.append(fundCard(item, p, a, api));
       } catch {
         if (id === request) state.textContent = "Fund details unavailable.";
       }
@@ -442,10 +541,12 @@ export function PlanningGuide(host, api, onChange) {
       event.preventDefault();
       const id = ++generation;
       const body = Object.fromEntries(
-        [...new FormData(form)].map(([k, v]) => [
-          k,
-          k === "risk_preference" || k === "financial_goal" ? v : Number(v),
-        ]),
+        [...new FormData(form)]
+          .filter(([, v]) => v !== "")
+          .map(([k, v]) => [
+            k,
+            k === "risk_preference" || k === "financial_goal" ? v : Number(v),
+          ]),
       );
       if (
         Number(body.stock_exposure) + Number(body.mutual_fund_exposure) >
