@@ -498,7 +498,7 @@ export function PlanningGuide(host, api, onChange) {
           area,
         );
         if (data.scenario) {
-          const more = node("details");
+          const more = node("details", "", "monthly-impact");
           more.append(
             node("summary", "Monthly ceiling · hypothetical decline impact"),
             ImpactSimulator(data),

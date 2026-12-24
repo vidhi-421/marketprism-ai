@@ -4,6 +4,10 @@ for (const file of [
   "index.html",
   "styles.css",
   "app.js",
+  "theme.js",
+  "dashboard.js",
+  "navigation.js",
+  "chart.js",
   "model.js",
   "risk.js",
   "planning.js",
@@ -11,3 +15,4 @@ for (const file of [
 ]) {
   await cp("src/" + file, "dist/" + file);
 }
+await cp("src/fonts", "dist/fonts", { recursive: true });

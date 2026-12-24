@@ -1,6 +1,7 @@
 import { label, pct, query, forecastRows, explain } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
 import { PlanningGuide } from "./planning.js";
+import { Dashboard } from "./dashboard.js";
 const el = (id) => document.getElementById(id);
 const form = (id) => /** @type {HTMLFormElement} */ (el(id));
 const values = (id) => Object.fromEntries(new FormData(form(id)));
@@ -18,6 +19,7 @@ let token = "",
   current,
   chat = 0;
 const size = 12;
+const dashboard = Dashboard(api, choose);
 async function api(path, body) {
   /** @type {Record<string,string>} */
   const headers = {};
@@ -59,6 +61,19 @@ const guide = PlanningGuide(el("guide"), api, () => {
       current.date,
     );
 });
+function choose(item) {
+  if (!token) {
+    clearDetail();
+    dashboard.show(item);
+    RiskGuidancePanel(el("risk"), api, item.isin, item.exchange);
+    el("detail").textContent =
+      "DEMO · No exchange analysis for synthetic listings.";
+  } else {
+    current = item;
+    detail();
+  }
+  el("stock").scrollIntoView({ block: "start" });
+}
 function clearDetail() {
   selection++;
   el("risk").replaceChildren();
@@ -71,6 +86,7 @@ async function load(reset = true) {
   const id = ++run;
   current = undefined;
   guide.choose(null);
+  dashboard.reset();
   clearDetail();
   if (reset) offset = 0;
   el("list").replaceChildren();
@@ -78,6 +94,7 @@ async function load(reset = true) {
   el("rank").setAttribute("aria-pressed", String(ranked));
   el("all").setAttribute("aria-pressed", String(!ranked));
   if (!token && ranked) {
+    el("feed").textContent = "DEMO";
     el("status").textContent =
       "Connect to the private archive to scan. DEMO has no verified setups.";
     return;
@@ -95,6 +112,7 @@ async function load(reset = true) {
     if (id !== run) return;
     el("status").textContent = label(data) + " · " + data.total + " results";
     const items = data.results || data.securities;
+    dashboard.populate(data, items, filters.exchange, Boolean(token));
     if (!items.length) add(el("list"), "p", "No matching results.");
     for (const item of items) {
       const line = add(el("list"), "div");
@@ -116,30 +134,29 @@ async function load(reset = true) {
       for (const [ex, symbol] of Object.entries(item.listings)) {
         if (filters.exchange && ex !== filters.exchange) continue;
         const button = add(line, "button", ex + " " + symbol);
-        button.onclick = () => {
-          if (!token) {
-            clearDetail();
-            RiskGuidancePanel(el("risk"), api, item.isin, ex);
-            el("detail").textContent =
-              "DEMO · No exchange analysis for synthetic listings.";
-            return;
-          }
-          current = { isin: item.isin, exchange: ex, name: item.name };
-          detail();
-        };
+        button.onclick = () =>
+          choose({
+            ...item,
+            exchange: ex,
+            symbol,
+            sourceType: token ? "archive" : "demo",
+          });
       }
     }
     button("prev").disabled = !offset;
     button("next").disabled = offset + size >= data.total;
   } catch {
-    if (id === run)
+    if (id === run) {
+      el("feed").textContent = "UNAVAILABLE";
       el("status").textContent =
         "UNAVAILABLE · Check private access and archive configuration.";
+    }
   }
 }
 async function detail(date) {
   clearDetail();
   current.date = date;
+  dashboard.show(current, date);
   guide.choose(current);
   const id = selection,
     panel = el("detail"),
@@ -185,6 +202,7 @@ async function detail(date) {
         query({ exchange, as_of: date }),
     );
     if (id !== selection) return;
+    dashboard.analysis(d);
     panel.replaceChildren();
     add(panel, "h2", name + (date ? " · Historical replay" : ""));
     add(panel, "p", label(d));
@@ -266,6 +284,9 @@ el("access").onsubmit = async (e) => {
   e.preventDefault();
   const input = /** @type {HTMLInputElement} */ (el("token"));
   token = input.value.trim();
+  if (!token) return;
+  /** @type {HTMLDialogElement} */ (el("auth")).close();
+  el("signin").hidden = true;
   input.value = "";
   form("search").reset();
   el("disconnect").hidden = false;
@@ -293,8 +314,14 @@ el("access").onsubmit = async (e) => {
 el("disconnect").onclick = () => location.reload();
 el("search").onsubmit = (e) => {
   e.preventDefault();
+  if (values("search").q) ranked = false;
   load();
+  el("scanner").scrollIntoView({ block: "start" });
 };
+document
+  .querySelectorAll('input[name="exchange"]')
+  .forEach((input) => input.addEventListener("change", () => load()));
+el("reload").onclick = () => load(false);
 el("rank").onclick = () => {
   ranked = true;
   load();

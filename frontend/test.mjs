@@ -1,4 +1,31 @@
 import { test } from "node:test";
+import { change, percent, verifiedBars } from "./src/chart.js";
+test("chart accepts only ordered, valid bars with an available status", () => {
+  const bar = {
+    timestamp: "2025-01-01",
+    open: 100,
+    high: 101,
+    low: 98,
+    close: 100,
+    volume: 100,
+  };
+  const data = { data_status: "HISTORICAL", candles: [bar] };
+  for (const data_status of ["DEMO", "DELAYED", "LIVE", "HISTORICAL"])
+    assert.deepEqual(verifiedBars({ ...data, data_status }), [bar]);
+  for (const patch of [
+    { abstained: true },
+    { data_status: "STALE" },
+    { candles: [bar, bar] },
+    { candles: [{ ...bar, low: 101 }] },
+  ])
+    assert.deepEqual(verifiedBars({ ...data, ...patch }), []);
+});
+test("daily changes distinguish missing history from flat sessions", () => {
+  const bars = [{ close: 100 }, { close: 103 }];
+  assert.equal(percent(change(bars)), "+3.00%");
+  assert.equal(percent(change(bars.slice(1))), "—");
+  assert.equal(percent(0), "0.00%");
+});
 import { suitability } from "./src/planning.js";
 import assert from "node:assert/strict";
 import { explain, label, pct, forecastRows, query } from "./src/model.js";

@@ -8,73 +8,299 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <title>MarketPrism • Equity research</title>
+    <title>Cocktail AI · Indian equity research</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="planning.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <header>
-      <strong><span>◭</span> MarketPrism</strong
-      ><small>INDIA &nbsp; / &nbsp; EQUITY RESEARCH</small>
-      <form id="access">
-        <input
-          id="token"
-          type="password"
-          placeholder="Private access token"
-          autocomplete="off"
-          aria-label="Private access token"
-          required
-        /><button>Connect</button
-        ><button type="button" id="disconnect" hidden>Disconnect</button>
-      </form>
-    </header>
-    <main>
-      <h1>Market scanner</h1>
-      <p id="status" role="status">Loading directory…</p>
-      <form id="search">
-        <input
-          name="q"
-          type="search"
-          placeholder="Company, symbol, BSE code or ISIN"
-          aria-label="Find a security"
-        />
-        <select name="exchange" aria-label="Exchange">
-          <option value="">All exchanges</option>
-          <option>NSE</option>
-          <option>BSE</option>
-        </select>
-        <select name="sector" aria-label="Sector">
-          <option value="">All sectors</option>
-        </select>
-        <details>
-          <summary>More filters</summary>
-          <select name="industry" aria-label="Industry"></select
-          ><select name="market_cap" aria-label="Market cap"></select
-          ><select name="liquidity" aria-label="Liquidity"></select>
-        </details>
-        <button>Scan</button>
-      </form>
-      <section id="planning" aria-labelledby="guide-title">
-        <h2 id="guide-title">Personal Research &amp; Allocation Guide</h2>
-        <div id="guide"></div>
-      </section>
-      <div class="grid">
-        <section>
-          <div class="tabs">
-            <button id="rank" aria-pressed="false">Top setups</button
-            ><button id="all" aria-pressed="true">Directory</button>
+    <a class="skip" href="#overview">Skip to research</a>
+    <aside id="sidebar" aria-label="Research navigation">
+      <button
+        id="navClose"
+        class="icon"
+        data-icon="close"
+        aria-label="Close sidebar"
+      ></button>
+      <div class="brand">
+        <svg viewBox="0 0 52 56" width="46" height="50" aria-hidden="true">
+          <path d="M5 14H47L26 36Z" fill="var(--accent)" opacity=".25" />
+          <path
+            d="M4 13L26 36L48 13M26 36V49M15 50H37"
+            stroke="var(--ink)"
+            stroke-width="3.5"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M15 13V18M23 9V24M31 6V21M39 2V13"
+            fill="none"
+            stroke="var(--accent)"
+            stroke-width="5"
+            stroke-linecap="round"
+          />
+        </svg>
+        <div>
+          Cocktail <b>AI</b><small>Complex markets, explained simply.</small>
+        </div>
+      </div>
+      <nav id="nav" aria-label="Dashboard"></nav>
+      <div class="rail-foot">
+        <span data-icon="shield"></span
+        ><span>Read-only research<small>No execution or delivery</small></span>
+      </div>
+    </aside>
+    <button id="scrim" aria-label="Close navigation" hidden></button>
+    <div class="workspace" id="workspace">
+      <header id="toolbar">
+        <button
+          class="icon"
+          id="menu"
+          aria-label="Toggle navigation"
+          aria-controls="sidebar"
+          aria-expanded="true"
+          data-icon="menu"
+        ></button>
+        <div class="mini">Cocktail <b>AI</b></div>
+        <form id="search" role="search">
+          <span data-icon="search"></span>
+          <input
+            name="q"
+            type="search"
+            aria-label="Find a security"
+            placeholder="Search company, symbol, BSE code or ISIN…"
+            autocomplete="off"
+          />
+          <button
+            class="icon"
+            aria-label="Search"
+            title="Search"
+            data-icon="arrow"
+          ></button>
+        </form>
+        <div class="switch exchanges" role="group" aria-label="Exchange">
+          <label
+            ><input
+              form="search"
+              type="radio"
+              name="exchange"
+              value="NSE"
+              checked
+            /><span>NSE</span></label
+          >
+          <label
+            ><input
+              form="search"
+              type="radio"
+              name="exchange"
+              value="BSE"
+            /><span>BSE</span></label
+          >
+          <label
+            ><input form="search" type="radio" name="exchange" value="" /><span
+              >All</span
+            ></label
+          >
+        </div>
+        <div class="switch modes" role="group" aria-label="Research detail">
+          <button id="basic" aria-pressed="true">Beginner</button
+          ><button id="advanced" aria-pressed="false">Advanced</button>
+        </div>
+        <button
+          class="icon"
+          id="theme"
+          aria-label="Dark theme"
+          aria-pressed="false"
+        ></button>
+        <button id="signin" aria-label="Connect">
+          <span data-icon="user"></span><span>Connect</span>
+        </button>
+        <button type="button" id="disconnect" hidden>Disconnect</button>
+      </header>
+      <dialog id="auth" aria-labelledby="auth-title">
+        <button
+          id="cancel"
+          class="icon"
+          aria-label="Close sign in"
+          data-icon="close"
+        ></button>
+        <h2 id="auth-title">Private research access</h2>
+        <p>
+          Use your private access token. It stays in memory until you
+          disconnect.
+        </p>
+        <form id="access">
+          <label
+            >Private access token<input
+              id="token"
+              type="password"
+              autocomplete="off"
+              required /></label
+          ><button>Connect</button>
+        </form>
+      </dialog>
+      <main>
+        <div class="heading" id="overview">
+          <div>
+            <h1>Market Overview</h1>
+            <p id="subtitle">Indian equities · Research dashboard</p>
           </div>
-          <div id="list"></div>
-          <footer>
-            <button id="prev">Previous</button><button id="next">Next</button>
-          </footer>
+          <div class="line">
+            <span id="feed" class="badge">Loading</span
+            ><button
+              class="icon"
+              id="reload"
+              data-icon="refresh"
+              aria-label="Refresh market data"
+            ></button>
+          </div>
+        </div>
+        <div id="indices" aria-label="Market indices"></div>
+        <div class="hero">
+          <section id="stock">
+            <div class="heading">
+              <h2><span data-icon="candle"></span>Stock Research</h2>
+              <span id="priceSource" class="badge">Unavailable</span>
+            </div>
+            <div class="heading quote">
+              <div>
+                <strong id="instrument">Select a listing</strong>
+                <p id="ticker"></p>
+              </div>
+              <div class="value">
+                <strong id="price">—</strong>
+                <div id="change"></div>
+              </div>
+            </div>
+            <div class="heading period">
+              <div
+                class="switch"
+                id="period"
+                role="group"
+                aria-label="Chart timeframe"
+              >
+                <button data-length="5" aria-pressed="false">5D</button
+                ><button data-length="20" aria-pressed="false">20D</button
+                ><button data-length="60" aria-pressed="true">60D</button>
+              </div>
+              <div
+                class="switch"
+                id="chartStyle"
+                role="group"
+                aria-label="Chart type"
+              >
+                <button
+                  data-icon="candle"
+                  aria-label="Candlesticks"
+                  aria-pressed="true"
+                ></button
+                ><button
+                  data-icon="trend"
+                  aria-label="Line chart"
+                  aria-pressed="false"
+                ></button>
+              </div>
+            </div>
+            <p class="caption" id="lesson">
+              Each bar represents one session. The lower bars show volume.
+            </p>
+            <div id="ohlc"></div>
+            <div id="plot" role="group" aria-label="Price history"></div>
+            <p class="caption" id="chartStamp"></p>
+            <div class="forecast">
+              <label
+                >Forecast
+                <select id="horizon">
+                  <option value="1D">1 day</option>
+                  <option value="5D">5 days</option>
+                  <option value="20D">20 days</option>
+                </select></label
+              ><span id="signal" role="status">Insufficient evidence</span
+              ><button id="inspect" hidden>View research</button>
+            </div>
+          </section>
+          <div class="stack">
+            <section id="heatmap">
+              <h2><span data-icon="tiles"></span>Market Heatmap</h2>
+              <p id="heatNote">Close-to-close change</p>
+              <div id="heat"></div>
+              <div class="legend"><i></i>Decline<i></i>Flat<i></i>Gain</div>
+            </section>
+            <section id="sectors">
+              <h2><span data-icon="pie"></span>Sector Intelligence</h2>
+              <p>Companies on this page · counted by ISIN</p>
+              <div id="mix"></div>
+            </section>
+          </div>
+        </div>
+        <section id="lenses">
+          <h2><span data-icon="compass"></span>Research Horizons</h2>
+          <div
+            id="lensButtons"
+            role="group"
+            aria-label="Research horizon"
+          ></div>
+          <div id="lensText" aria-live="polite"></div>
         </section>
-        <section>
+        <div class="grid">
+          <section id="scanner">
+            <div class="heading">
+              <h2><span data-icon="scan"></span>AI Prediction Scanner</h2>
+              <div class="tabs">
+                <button id="rank" aria-pressed="false">Top setups</button
+                ><button id="all" aria-pressed="true">Directory</button>
+              </div>
+            </div>
+            <div class="filters">
+              <select form="search" name="sector" aria-label="Sector">
+                <option value="">All sectors</option>
+              </select>
+              <details>
+                <summary>More filters</summary>
+                <select form="search" name="industry" aria-label="Industry">
+                  <option value="">All industries</option></select
+                ><select
+                  form="search"
+                  name="market_cap"
+                  aria-label="Market cap"
+                >
+                  <option value="">Market cap</option></select
+                ><select form="search" name="liquidity" aria-label="Liquidity">
+                  <option value="">Liquidity</option>
+                </select>
+              </details>
+              <button form="search">Scan</button>
+            </div>
+            <p id="status" role="status">Loading directory…</p>
+            <div id="list"></div>
+            <footer>
+              <button id="prev">Previous</button><button id="next">Next</button>
+            </footer>
+          </section>
+          <section id="comparison">
+            <h2><span data-icon="compare"></span>Company Comparison</h2>
+            <p>Compare two listings from the current results.</p>
+            <div id="compare"></div>
+          </section>
+        </div>
+        <section id="planning" aria-labelledby="guide-title">
+          <h2 id="guide-title">
+            <span data-icon="wallet"></span>Personal Research &amp; Allocation
+            Guide
+          </h2>
+          <p id="fundView">
+            Stocks vs Mutual Funds · Check readiness before comparing risk and
+            costs.
+          </p>
+          <div id="guide"></div>
+        </section>
+        <section id="company">
+          <h2><span data-icon="building"></span>Deep Company Research</h2>
           <div id="detail" aria-live="polite">
             Choose an exchange listing for historical research.
           </div>
-          <div id="risk"></div>
           <form id="replay" hidden>
             <input
               type="date"
@@ -98,28 +324,39 @@
           <p id="cross"></p>
           <div id="filings"></div>
         </section>
-      </div>
-      <section>
-        <h2>Research chat · NSE</h2>
-        <form id="ask">
-          <input
-            name="question"
-            placeholder="Ask about the market or NSE corporate actions"
-            required
-            minlength="3"
-            maxlength="500"
-            aria-label="Research question"
-          /><select name="locale" aria-label="Language">
-            <option>english</option>
-            <option>hinglish</option></select
-          ><button>Ask</button>
-        </form>
-        <p id="answer" role="status"></p>
-      </section>
-      <footer>
-        Private research only. Historical observations and model scores do not
-        guarantee future results.
-      </footer>
-    </main>
+        <section id="riskArea">
+          <h2><span data-icon="shield"></span>Risk &amp; Guidance</h2>
+          <p id="impactView">
+            Hypothetical Impact Simulator · Explore 1%, 3%, 5% and 10% declines.
+          </p>
+          <div id="risk"></div>
+          <p id="riskHint">
+            Select a listing for historical evidence or use the
+            <a href="#planning">allocation guide</a>.
+          </p>
+        </section>
+        <section id="chat">
+          <h2><span data-icon="chat"></span>Research Chat</h2>
+          <form id="ask">
+            <input
+              name="question"
+              placeholder="Ask about the market or NSE corporate actions"
+              required
+              minlength="3"
+              maxlength="500"
+              aria-label="Research question"
+            /><select name="locale" aria-label="Language">
+              <option>english</option>
+              <option>hinglish</option></select
+            ><button>Ask</button>
+          </form>
+          <p id="answer" role="status"></p>
+        </section>
+        <footer>
+          Educational research only. Historical observations and model scores do
+          not guarantee future results.
+        </footer>
+      </main>
+    </div>
   </body>
 </html>

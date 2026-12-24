@@ -16,7 +16,41 @@ def respond(route):
     if not path.startswith("/v1/"):
         return route.fulfill(path=root / (path[1:] or "index.html"))
     if path == "/v1/securities":
-        return route.fulfill(json={"data_status": "DEMO", "securities": [], "total": 0})
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "securities": [
+                    {
+                        "name": "Fixture",
+                        "isin": "fixture",
+                        "sector": "Test sector",
+                        "listings": {"NSE": "TEST"},
+                    }
+                ],
+                "total": 1,
+            }
+        )
+    if path.endswith("/candles"):
+        return route.fulfill(
+            json={
+                "isin": "fixture",
+                "exchange": "NSE",
+                "source_timestamp": "2025-01-12",
+                "source": "Fixture",
+                "data_status": "DEMO" if "demo" in url.query else "HISTORICAL",
+                "candles": [
+                    {
+                        "timestamp": f"2025-01-{i:02}",
+                        "open": 100 + i,
+                        "high": 102 + i,
+                        "low": 98 + i,
+                        "close": 101 + i % 3 + i - 2,
+                        "volume": 100 * i,
+                    }
+                    for i in range(1, 13)
+                ],
+            }
+        )
     if path == "/v1/desk/filters":
         return route.fulfill(
             json={
@@ -248,16 +282,53 @@ def check_planning(page):
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
-        page = browser.new_page()
+        page = browser.new_page(
+            color_scheme="light", viewport={"width": 1440, "height": 960}
+        )
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.route("**/*", respond)
         page.set_default_timeout(5000)
         page.goto("https://desk.test/")
         page.get_by_text("DEMO", exact=False).first.wait_for()
+        page.locator("#plot svg").wait_for()
+        assert page.locator("html").get_attribute("data-theme") == "light"
+        page.locator("#theme").click()
+        page.reload()
+        assert page.locator("html").get_attribute("data-theme") == "dark"
+        page.locator("#theme").click()
+        page.emulate_media(color_scheme="dark")
+        assert page.locator("html").get_attribute("data-theme") == "light"
+        page.evaluate("localStorage.removeItem('cocktail-theme')")
+        page.reload()
+        assert page.locator("html").get_attribute("data-theme") == "dark"
+        page.locator("#theme").click()
+        page.locator(".exchanges label").nth(1).click()
+        page.locator("#heat").get_by_text("No verified listings.").wait_for()
+        page.locator(".exchanges label").first.click()
+        page.locator("#plot svg").wait_for()
+        page.locator("#advanced").click()
+        page.locator("#ohlc").wait_for()
+        page.locator("#period button").first.click()
+        page.locator("#chartStyle button").last.click()
+        page.locator("#plot polyline").wait_for()
+        assert "5 sessions" in page.locator("#plot svg").get_attribute("aria-label")
+        for width in (1440, 768, 375):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), (
+                width
+            )
+            page.locator("#menu").click()
+            if width < 1000:
+                page.locator("#nav").wait_for()
+                page.keyboard.press("Escape")
+            else:
+                page.locator("#menu").click()
+        page.set_viewport_size({"width": 1440, "height": 960})
+        page.locator("#signin").click()
         page.locator("#token").fill("fixture")
-        page.get_by_text("Connect", exact=True).click()
-        page.get_by_text("NSE TEST").click()
+        page.locator("#access button").click()
+        page.locator("#list").get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
         panel = page.locator("#risk")
         panel.get_by_text("Risk & Guidance").wait_for()
