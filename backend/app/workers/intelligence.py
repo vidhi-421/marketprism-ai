@@ -27,6 +27,7 @@ from app.services.quant import (
     matrix,
     readiness,
 )
+from app.services.releases import release, tracking
 
 
 def parse(row):
@@ -232,8 +233,25 @@ def run(db, series, root, evaluate_only=False):
         "select max(origin) from marketprism_quant.registry where series=%s and version=%s",
         (series, VERSION),
     ).fetchone()[0]
-    if last and (origin - last).days < max(
-        1, int(os.getenv("QUANT_RETRAIN_DAYS", "1"))
+    if last and origin == last:
+        if db.execute(
+            "select 1 from marketprism_quant.registry where series=%s and origin=%s and version=%s and dataset<>%s",
+            (series, last, VERSION, stamp),
+        ).fetchone():
+            raise ValueError("Dataset changed for registered origin")
+        return
+    drifted = (
+        last
+        and db.execute(
+            """select 1 from marketprism_quant.registry where series=%s and origin=%s
+        and version=%s and (report->>'drift_z')::float8 >3 limit 1""",
+            (series, last, VERSION),
+        ).fetchone()
+    )
+    if (
+        last
+        and not drifted
+        and (origin - last).days < max(1, int(os.getenv("QUANT_RETRAIN_DAYS", "1")))
     ):
         return
     names, x = matrix(bars, sectors)
@@ -288,16 +306,74 @@ def run(db, series, root, evaluate_only=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "command", choices=("install", "import", "train", "evaluate", "quality")
+        "command",
+        choices=(
+            "install-releases",
+            "promote",
+            "rollback",
+            "metrics",
+            "cycle",
+            "install",
+            "import",
+            "train",
+            "evaluate",
+            "quality",
+        ),
     )
     parser.add_argument("--series")
+    parser.add_argument("--horizon", type=int, choices=HORIZONS)
     parser.add_argument("--file", type=Path)
     parser.add_argument("--sha256")
     args = parser.parse_args()
-    with connection(migration=args.command == "install", worker=True) as db:
+    with connection(
+        migration=args.command in ("install", "install-releases"), worker=True
+    ) as db:
         db.execute("set local statement_timeout='60s'")
         db.execute("select pg_advisory_xact_lock(307145)")
-        if args.command == "install":
+        root = Path(os.getenv("QUANT_MODEL_DIR", ".models"))
+        if args.command == "install-releases":
+            db.execute(
+                cast(
+                    LiteralString,
+                    (Path(__file__).parents[1] / "db/releases.sql").read_text(),
+                )
+            )
+        elif args.command in ("promote", "rollback") and args.series and args.horizon:
+            origin = None
+            if args.command == "promote":
+                data = dataset(db, args.series)
+                origin = data[-1][0]
+                if (today() - origin).days > 3 or not db.execute(
+                    "select 1 from marketprism_quant.registry where series=%s and horizon=%s and version=%s and origin=%s and dataset=%s",
+                    (args.series, args.horizon, VERSION, origin, digest(data)),
+                ).fetchone():
+                    raise ValueError("Stale or unmatched candidate")
+            print(
+                "Changed",
+                release(
+                    db,
+                    args.series,
+                    args.horizon,
+                    root,
+                    origin,
+                    args.command == "rollback",
+                ),
+            )
+        elif args.command == "metrics" and args.series:
+            print(json.dumps(tracking(db, args.series)))
+        elif args.command == "cycle":
+            series_list = db.execute(
+                "select distinct series from marketprism_quant.observations where series like 'NSE:%%' or series like 'BSE:%%' order by series"
+            ).fetchall()
+            for (series,) in series_list:
+                try:
+                    with db.transaction():
+                        run(db, series, root)
+                except ValueError:
+                    print(
+                        json.dumps(dict(series=series, status="INSUFFICIENT_EVIDENCE"))
+                    )
+        elif args.command == "install":
             db.execute(
                 cast(
                     LiteralString,

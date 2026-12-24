@@ -16,7 +16,8 @@ from app.api import intelligence, private
 from app.db.store import local_demo
 from app.main import app
 from app.services.nav import metrics
-from app.services.quant import adjusted, digest
+from app.services.quant import VERSION, adjusted, digest
+from app.services.releases import eligible, release, research_view, tracking
 from app.workers import intelligence as worker
 
 ISIN = "INE002A01018"
@@ -131,6 +132,7 @@ def test_quant_db(monkeypatch, tmp_path):
                 db.execute("create role " + role + " nologin")
         db.execute((sql / "coverage.sql").read_text())
         db.execute((sql / "intelligence.sql").read_text())
+        db.execute((sql / "releases.sql").read_text())
         file = tmp_path / "data.zip"
         with ZipFile(file, "w") as z:
             z.writestr("nav.csv", "SCHEME,DAY,NAV,SOURCE\n123,2025-01-01,15,test\n")
@@ -190,7 +192,7 @@ def test_quant_db(monkeypatch, tmp_path):
             db.execute("select count(*) from marketprism_quant.outcomes").fetchone()[0]
             == 1
         )
-        for table in ("registry", "observations", "outcomes"):
+        for table in ("registry", "observations", "outcomes", "releases"):
             name = "marketprism_quant." + table
             assert db.execute(
                 "select relrowsecurity from pg_class where oid=%s::regclass", (name,)
@@ -218,4 +220,48 @@ def test_quant_db(monkeypatch, tmp_path):
                     intelligence.models(request, ISIN, "NSE")["data_status"]
                     == "UNAVAILABLE"
                 )
+        db.execute("set local role marketprism_worker")
+        (tmp_path / (sha + ".model")).write_bytes(file.read_bytes())
+        day = records[-2][0]
+        report = dict(
+            selected="forest",
+            abstained=False,
+            evidence="HISTORICAL_ONLY",
+            drift_z=0,
+            probability_up=0.7,
+            expected_return=0.03,
+        )
+        db.execute(
+            "insert into marketprism_quant.registry(series,origin,horizon,version,dataset,report,artifact_sha) values(%s,%s,1,%s,%s,%s,%s)",
+            (SERIES, day, VERSION, digest(records[:-1]), Jsonb(report), sha),
+        )
+        assert release(db, SERIES, 1, tmp_path, day)
+        assert not release(db, SERIES, 1, tmp_path, day)
+        assert release(db, SERIES, 1, tmp_path, None, True)
+        assert not release(db, SERIES, 1, tmp_path, None, True)
+        worker.record_outcomes(db, SERIES, records, adjusted(records)[0])
+        tracker = tracking(db, SERIES)["1D"]
+        assert tracker["n"] == 1 and tracker["mean_expected_pct"] == pytest.approx(3)
+        assert tracker["mean_uncertainty"] == pytest.approx(0.3)
         db.rollback()
+
+
+def test_release_policy():
+    scores = dict(
+        forest=dict(brier=0.18, accuracy=0.65), logistic=dict(brier=0.22, accuracy=0.61)
+    )
+    report = dict(
+        selected="forest",
+        abstained=False,
+        drift_z=1,
+        evidence="HISTORICAL_ONLY",
+        validation=scores,
+        holdout=scores,
+        probability_up=0.7,
+    )
+    assert eligible(report, "logistic")
+    assert not eligible(report | dict(selected="logistic"), "forest")
+    assert not eligible(report | dict(drift_z=4), None)
+    assert not eligible(report | dict(abstained=True), None)
+    assert "probability_up" not in research_view(report, False)
+    assert research_view(report, True) == report
