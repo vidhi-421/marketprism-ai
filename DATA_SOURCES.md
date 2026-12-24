@@ -1,0 +1,33 @@
+# MarketPrism AI — Official Data Sources & Licensing Matrix
+
+Updated: 2026-12-24 · Phase 4 research (no scraping or paid purchases performed).
+
+> **Important distinction**: Personal or academic individual research access is **not** equivalent to commercial startup redistribution or public SaaS display rights. MarketPrism AI blocks automated ingestion unless the operator explicitly authorizes permitted files (`QUANT_IMPORT_AUTHORIZED=true` / `FUND_IMPORT_AUTHORIZED=true`).
+
+| Source | Official URL | Available Data & Formats | Historical Coverage | Cost / Registration | Personal / Academic Use | Commercial Startup / Redistribution | Phase 4 Status |
+|---|---|---|---|---|---|---|---|
+| **NSE Reports & Archives** | `https://www.nseindia.com/all-reports` / `https://data.nseindia.com/raw-data` | Security master (`EQUITY_L.csv`), modern UDiFF Bhavcopy (`BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip`), legacy CM Bhavcopy (`cmDDMONYYYYbhav.csv.zip`), delivery/turnover reports | Daily archives & multi-year historical reports (depends on portal/archive retention) | Public web download (free); commercial feeds via NSE Data & Analytics Ltd (paid) | Individual backtesting & personal research generally permitted under portal terms | **Prohibited without license** — requires NSE Data & Analytics agreement for display/API/redistribution | **BLOCKED** for automated/commercial collection; manual operator importer ready |
+| **NSE Securities Available** | `https://www.nseindia.com/market-data/securities-available-for-trading` | Equity/SME/debt listing master (`SYMBOL`, `SERIES`, `ISIN NUMBER`, listing date) | Current snapshot | Free public download | Personal reference | Requires licensing for commercial redistribution | **BLOCKED** for automated/commercial collection; master importer ready |
+| **BSE India & Market Data** | `https://www.bseindia.com/` / `https://marketdata.bseindia.com/` | Modern UDiFF Bhavcopy (`EQ` / `CM`); legacy CSV layouts phased out; corporate announcements & actions | Daily + historical archive | Public web download (free); commercial feeds via `datafeed.sales@bseindia.com` (paid) | Personal/academic research | **Prohibited without license** — requires BSE Domestic Data Services agreement | **BLOCKED** for automated/commercial collection; legacy & UDiFF parsers ready |
+| **Nifty Indices** | `https://www.niftyindices.com/` | Benchmark & sector index histories, constituent weights | Multi-year via paid subscription / vendors | Paid subscription / formal license agreement | Limited site browsing | **Strictly prohibited without Index License Agreement** | **BLOCKED** — requires paid subscription or licensed vendor |
+| **AMFI India** | `https://www.amfiindia.com/spages/NAVAll.txt` & `portal.amfiindia.com` | Latest daily NAV flat file (`;`-delimited), historical NAV portal (~90-day query windows); **no official REST API** | Daily current; chunked historical portal | Free public web page | Personal, non-commercial use only | **Prohibited by default Terms of Use** — written consent or licensed vendor (e.g., Morningstar, Value Research, CAMS, KFintech) required | **BLOCKED** for automated/commercial collection; AMFI `.txt` importer ready |
+| **RBI DBIE** | `https://dbie.rbi.org.in/` | Macroeconomic, monetary, banking, interest rate & market time series (Excel/CSV/PDF) | Multi-decade | Free public repository | Permitted for research & education with attribution: *"Database on Indian Economy, Reserve Bank of India"* | Mass commercial reselling restricted; cite source clearly | **Available manually** (attribution required); no scraping performed |
+
+## Manual Operator Workflow (Exact Files Needed to Unlock Real Data)
+
+To move MarketPrism AI from `DEMO` to real `HISTORICAL` coverage without Upstox:
+
+1. **Confirm legal usage rights** for your intended deployment (personal research vs commercial product).
+2. **Download authorized local files** into a private directory outside Git (never commit raw archives):
+   - NSE/BSE equity security master CSV (`EQUITY_L.csv` / BSE active master).
+   - NSE/BSE daily EOD files (modern UDiFF CSV/ZIP or legacy CM Bhavcopy CSV/ZIP).
+   - Verified corporate-action adjustment CSV (`DAY,EXCHANGE,ISIN,ACTION,PRICE_FACTOR,SHARE_FACTOR,KNOWN_ON,SECTOR_INDEX,SOURCE`).
+   - Verified AMFI semicolon `.txt` NAV export (if fund analytics is desired).
+3. **Run the offline pilot validator & summary CLI**:
+   ```powershell
+   cd backend
+   python -m app.workers.pilot --dir "C:\path\to\authorized\files" --exchange NSE --source-label "NSE UDiFF Archive" --license-note "personal-research"
+   ```
+4. **After verification**, import into staging PostgreSQL with explicit authorization flags (`QUANT_IMPORT_AUTHORIZED=true`, `FUND_IMPORT_AUTHORIZED=true`) using `app.workers.coverage`, `app.workers.intelligence`, and `app.workers.funds`.
+5. **Only after real multi-year series pass `quality` checks**, run `app.workers.intelligence train/evaluate/promote` (target 10–15 years only when actually present in verified files).
+

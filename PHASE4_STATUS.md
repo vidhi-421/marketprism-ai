@@ -1,0 +1,31 @@
+# MarketPrism AI — Phase 4 Status Checkpoint
+
+Updated: 2026-12-24 · Branch: `main` · Baseline Phase 3 commit: `2d5a6303ddf55dc3d5d1a393df949c94a8b56000`
+
+## Status Legend
+
+- `PASS` — Implemented and successfully verified in tests.
+- `PARTIAL` — Implemented, with remaining gaps or only partially verified.
+- `BLOCKED` — Requires unavailable licensed data, credentials, permissions, or infrastructure.
+- `NOT TESTED` — Implemented but not yet executed.
+
+## 1. Phase 4 Implementation Tracker
+
+| Area | Status | Evidence / Blocker |
+|---|---|---|
+| **Repository audit & checkpoint** | PASS | Verified `origin/main` = `2d5a630`; preserved pre-existing editor newline/indent diffs untouched. |
+| **Authorized source & licensing research** ([DATA_SOURCES.md](DATA_SOURCES.md)) | PASS | Researched NSE, BSE, Nifty Indices, AMFI, RBI DBIE; documented commercial vs personal/academic licensing boundaries. |
+| **Legacy Bhavcopy + Modern UDiFF + Turnover ingestion** (`history_pipeline.py`) | PASS (pipeline) / BLOCKED (real files) | Auto-detects modern UDiFF, legacy NSE CM Bhavcopy (`cm*.csv`), and legacy BSE Bhavcopy (`EQ*.CSV`); preserves turnover (`TTLTRFVAL`/`TOTTRDVAL`/`NET_TURNOV`), SHA-256 checkpoints, quarantine reports, calendar checks, synthetic provenance rejection. |
+| **Manual local pilot CLI** (`workers/pilot.py`) | PASS (CLI) / BLOCKED (real files) | Single offline command validates authorized EOD directories and AMFI `;`-delimited `.txt` files, optionally checks `compute_quant_suite`; zero network/Upstox calls. |
+| **Ensemble ML, ECE calibration & regime metrics** (`services/ensemble.py`) | PASS (fixture smoke) / BLOCKED (real data) | Validation-Brier-weighted soft-voting ensemble (`daily-ensemble-v1`), binned Expected Calibration Error (ECE), train-quantile volatility regime slicing (`low_vol`/`normal_vol`/`high_vol`), identical strict abstention gates. Zero weakening of `quant.py`. |
+| **`009_notifications.sql` Postgres 16 migration + RLS test** (`tests/test_notifications_db.py`) | PASS (via CI Postgres 16) | Transactional rolled-back test verifies RLS isolation (User A vs User B), spoof protection, `spend_limit_inr=0` & `live_delivered=false` CHECK constraints, unique receipt dedup, and `immutable_receipts` trigger. |
+| **Real NSE/BSE historical data collection (10–15y)** | BLOCKED | Automated/commercial downloads prohibited without license; zero authorized raw files supplied. |
+| **Real-data ML training & accuracy metrics** | BLOCKED | Dependent on verified real historical datasets. Zero fabricated metrics or promoted models. |
+| **Real AMFI mutual-fund live ingestion** | BLOCKED | AMFI Terms of Use restrict commercial redistribution; manual `.txt` importer ready. |
+| **Upstox / Live intraday (`1m/5m/15m/30m`)** | BLOCKED | Strictly disabled per policy (final manual stage). |
+| **Live WhatsApp / Kapso & Production hosting** | BLOCKED | Strictly inactive per policy (manual stage only). |
+
+## 2. Environment Notes
+
+- Local Windows workspace: Node v24.21.0, Python 3.12.13 (`scratch/be-venv` with `requirements.txt` + `ml-requirements.txt`), Microsoft Edge (Playwright).
+- No local `docker`, `psql`, `pg_ctl`, or `initdb` installed → real PostgreSQL 16 verification runs in GitHub Actions `Backend` workflow (`tests` + `migrations` jobs).
