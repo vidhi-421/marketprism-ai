@@ -54,6 +54,7 @@ def identify(request):
         getenv("PRIVATE_USERS")
         or getenv("APP_ENV", "development") != "development"
         or path.startswith(("/v1/private", "/v1/hooks"))
+        or (path.startswith("/v1/notifications") and not path.endswith("/webhook/mock"))
     ):
         return
     request.state.uid = authenticate(request.headers.get("authorization", ""))

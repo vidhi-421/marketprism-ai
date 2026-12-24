@@ -11,18 +11,30 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.adapters.provider import configured, demo_mode
-from app.api import chat, desk, hooks, intelligence, planning, private, risk
+from app.api import (
+    analytics,
+    chat,
+    desk,
+    hooks,
+    intelligence,
+    notifications,
+    planning,
+    private,
+    risk,
+)
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
 app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
+app.include_router(analytics.router)
 app.include_router(intelligence.router)
 app.include_router(desk.router)
 app.include_router(risk.router)
 app.include_router(planning.router)
 app.include_router(chat.router)
 app.include_router(private.router)
+app.include_router(notifications.router)
 app.include_router(hooks.router)
 
 

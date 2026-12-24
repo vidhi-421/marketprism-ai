@@ -1,0 +1,38 @@
+{
+  "name": "MarketPrism Phase 3 Blueprint | Drift monitoring and retrain request",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "executionTimeout": 60
+  },
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Schedule",
+      "position": [0, 0],
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 30 19 * * 1-5" }]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "PrepareEnvelope",
+      "position": [260, 0],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const now = new Date().toISOString(); return [{json:{job:'drift-retrain-request',backend_hook:'/v1/hooks/forecast-update',idempotency_key:'drift-retrain-request/'+now.slice(0,10),data_status:'DEMO',delivery_enabled:false,whatsapp_enabled:false,spend_limit_inr:0,retry_max:3,disclaimer:'Inactive blueprint. No live execution.'}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [[{ "node": "PrepareEnvelope", "type": "main", "index": 0 }]]
+    }
+  }
+}
