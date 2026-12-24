@@ -1,7 +1,8 @@
 """Incremental authorized historical data pipeline with quarantine and checkpoints.
 
-Reuses existing exchange parsers and ISIN validation without mutating them.
-Never generates synthetic records or contacts external networks.
+Supports modern UDiFF files, legacy NSE CM Bhavcopy CSVs, and legacy BSE
+Bhavcopy CSVs. Reuses existing exchange parsers and ISIN validation without
+mutating them. Never generates synthetic records or contacts external networks.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from time import sleep
+from typing import Literal
 
 from pydantic import ValidationError
 
@@ -22,6 +24,7 @@ EQUITY_CORE_SERIES = frozenset({"EQ"})
 EQUITY_EXTENDED_SERIES = frozenset({"EQ", "BE", "SM", "ST", "BZ"})
 SYNTHETIC_PATTERN = re.compile(r"\b(demo|synthetic|fixture|mock|fake)\b", re.I)
 MAX_QUARANTINE_SAMPLES = 200
+EodFormat = Literal["auto", "udiff", "legacy_nse", "legacy_bse"]
 
 
 def file_checksum(path: Path, *, chunk_size: int = 1024 * 1024) -> str:
@@ -40,6 +43,37 @@ def check_provenance(source_label: str, *, reject_synthetic: bool = True) -> str
     if reject_synthetic and SYNTHETIC_PATTERN.search(label):
         raise ValueError("Synthetic provenance is forbidden in historical archive")
     return label
+
+
+def _parse_session_date(value: str) -> date:
+    text = value.strip()
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        pass
+    for fmt in ("%d-%b-%Y", "%d-%m-%Y", "%Y%m%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"invalid_date:{text[:20]}")
+
+
+def detect_eod_format(
+    row: dict[str, str],
+) -> Literal["udiff", "legacy_nse", "legacy_bse"]:
+    keys = set(row.keys())
+    if {"SRC", "SGMT", "FININSTRMTP", "TRADDT", "CLSPRIC"}.issubset(keys):
+        return "udiff"
+    if {"SYMBOL", "SERIES", "CLOSE", "TOTTRDQTY"}.issubset(keys):
+        return "legacy_nse"
+    if {"SC_CODE", "SC_NAME", "CLOSE", "ISIN_CODE"}.issubset(keys) or {
+        "SC_CODE",
+        "CLOSE",
+        "NO_OF_SHRS",
+    }.issubset(keys):
+        return "legacy_bse"
+    raise ValueError("unrecognized_eod_schema")
 
 
 def validate_calendar(
@@ -121,40 +155,120 @@ def parse_master_extended(
     )
 
 
+def _optional_float(row: dict[str, str], *names: str) -> float | None:
+    for key in names:
+        val = ex.clean(row.get(key))
+        if val is not None:
+            num = float(val)
+            if num >= 0:
+                return num
+    return None
+
+
 def _parse_eod_row(
     row: dict[str, str],
     venue: Exchange,
     *,
     allowed_series: frozenset[str],
     cutoff: date,
-) -> tuple | None:
-    if ex.field(row, "SRC") != venue:
-        raise ValueError("exchange_mismatch")
-    if ex.field(row, "SGMT") != "CM" or ex.field(row, "FININSTRMTP") != "STK":
-        return None
-    if venue == "NSE":
-        srs = (row.get("SCTYSRS") or "").upper()
+    fmt: EodFormat = "auto",
+    session_date: date | None = None,
+) -> tuple[tuple, float | None, str] | None:
+    resolved = detect_eod_format(row) if fmt == "auto" else fmt
+    if resolved == "udiff":
+        if ex.field(row, "SRC") != venue:
+            raise ValueError("exchange_mismatch")
+        if ex.field(row, "SGMT") != "CM" or ex.field(row, "FININSTRMTP") != "STK":
+            return None
+        if venue == "NSE":
+            srs = (row.get("SCTYSRS") or "").upper()
+            if srs not in allowed_series:
+                return None
+        day = _parse_session_date(ex.field(row, "TRADDT"))
+        if day > cutoff:
+            raise ValueError("future_session")
+        prices = ex.Prices(
+            open=ex.field(row, "OPNPRIC"),
+            high=ex.field(row, "HGHPRIC"),
+            low=ex.field(row, "LWPRIC"),
+            close=ex.field(row, "CLSPRIC"),
+            volume=ex.field(row, "TTLTRADGVOL"),
+        )
+        if prices.volume <= 0:
+            raise ValueError("non_positive_volume")
+        turnover = _optional_float(row, "TTLTRFVAL", "TOTTRDVAL")
+        rec = (
+            ex.identity(ex.field(row, "ISIN")),
+            venue,
+            day,
+            ex.field(row, "TCKRSYMB").upper(),
+            prices.model_dump(),
+        )
+        return rec, turnover, "udiff"
+
+    if resolved == "legacy_nse":
+        if venue != "NSE":
+            raise ValueError("exchange_mismatch")
+        srs = ex.field(row, "SERIES").upper()
         if srs not in allowed_series:
             return None
-    day = date.fromisoformat(ex.field(row, "TRADDT"))
+        day = _parse_session_date(
+            ex.field(row, "TIMESTAMP", "TRADDT")
+            if not session_date
+            else row.get("TIMESTAMP") or session_date.isoformat()
+        )
+        if day > cutoff:
+            raise ValueError("future_session")
+        prices = ex.Prices(
+            open=ex.field(row, "OPEN"),
+            high=ex.field(row, "HIGH"),
+            low=ex.field(row, "LOW"),
+            close=ex.field(row, "CLOSE"),
+            volume=ex.field(row, "TOTTRDQTY"),
+        )
+        if prices.volume <= 0:
+            raise ValueError("non_positive_volume")
+        turnover = _optional_float(row, "TOTTRDVAL")
+        rec = (
+            ex.identity(ex.field(row, "ISIN")),
+            venue,
+            day,
+            ex.field(row, "SYMBOL").upper(),
+            prices.model_dump(),
+        )
+        return rec, turnover, "legacy_nse"
+
+    # legacy_bse
+    if venue != "BSE":
+        raise ValueError("exchange_mismatch")
+    raw_day = (
+        row.get("TIMESTAMP")
+        or row.get("TRADDT")
+        or (session_date.isoformat() if session_date else None)
+    )
+    if not raw_day:
+        raise ValueError("missing_session_date")
+    day = _parse_session_date(raw_day)
     if day > cutoff:
         raise ValueError("future_session")
     prices = ex.Prices(
-        open=ex.field(row, "OPNPRIC"),
-        high=ex.field(row, "HGHPRIC"),
-        low=ex.field(row, "LWPRIC"),
-        close=ex.field(row, "CLSPRIC"),
-        volume=ex.field(row, "TTLTRADGVOL"),
+        open=ex.field(row, "OPEN"),
+        high=ex.field(row, "HIGH"),
+        low=ex.field(row, "LOW"),
+        close=ex.field(row, "CLOSE"),
+        volume=ex.field(row, "NO_OF_SHRS", "TTLTRADGVOL"),
     )
     if prices.volume <= 0:
         raise ValueError("non_positive_volume")
-    return (
-        ex.identity(ex.field(row, "ISIN")),
+    turnover = _optional_float(row, "NET_TURNOV", "TURNOVER")
+    rec = (
+        ex.identity(ex.field(row, "ISIN_CODE", "ISIN")),
         venue,
         day,
-        ex.field(row, "TCKRSYMB").upper(),
+        ex.field(row, "SC_NAME", "SC_CODE").upper(),
         prices.model_dump(),
     )
+    return rec, turnover, "legacy_bse"
 
 
 def parse_eod_batch(
@@ -168,13 +282,17 @@ def parse_eod_batch(
     checkpoint_date: date | None = None,
     as_of_max: date | None = None,
     expected_days: set[date] | None = None,
+    eod_format: EodFormat = "auto",
+    session_date: date | None = None,
 ) -> dict:
-    """Validate an EOD CSV/ZIP file, quarantine bad rows, and preserve provenance."""
+    """Validate a UDiFF or legacy Bhavcopy CSV/ZIP file and quarantine bad rows."""
     source = check_provenance(source_label, reject_synthetic=reject_synthetic)
     checksum = file_checksum(path)
     cutoff = as_of_max or ex.today()
     allowed_series = EQUITY_EXTENDED_SERIES if include_sme else EQUITY_CORE_SERIES
     accepted: list[tuple] = []
+    turnover_map: dict[str, float] = {}
+    formats_seen: set[str] = set()
     seen: dict[tuple[str, str, date], tuple[str, dict]] = {}
     quarantine: list[dict] = []
     quarantined_count = 0
@@ -186,7 +304,12 @@ def parse_eod_batch(
         for idx, row in enumerate(stream, start=2):
             try:
                 parsed = _parse_eod_row(
-                    row, venue, allowed_series=allowed_series, cutoff=cutoff
+                    row,
+                    venue,
+                    allowed_series=allowed_series,
+                    cutoff=cutoff,
+                    fmt=eod_format,
+                    session_date=session_date,
                 )
             except (ValueError, ValidationError) as exc:
                 quarantined_count += 1
@@ -195,14 +318,16 @@ def parse_eod_batch(
                         dict(
                             row=idx,
                             reason=str(exc).splitlines()[0][:180],
-                            isin=row.get("ISIN"),
-                            day=row.get("TRADDT"),
+                            isin=row.get("ISIN") or row.get("ISIN_CODE"),
+                            day=row.get("TRADDT") or row.get("TIMESTAMP"),
                         )
                     )
                 continue
             if parsed is None:
                 continue
-            isin, ex_name, day, symbol, prices = parsed
+            rec, turnover, detected_fmt = parsed
+            formats_seen.add(detected_fmt)
+            isin, ex_name, day, symbol, prices = rec
             if checkpoint_date is not None and day <= checkpoint_date:
                 skipped_checkpoint += 1
                 continue
@@ -224,7 +349,9 @@ def parse_eod_batch(
                         )
                 continue
             seen[key] = (symbol, prices)
-            accepted.append(parsed)
+            accepted.append(rec)
+            if turnover is not None:
+                turnover_map[f"{isin}:{ex_name}:{day}"] = turnover
             days_seen.append(day)
 
     calendar = validate_calendar(days_seen, expected_days)
@@ -232,6 +359,7 @@ def parse_eod_batch(
         file=path.name,
         checksum=checksum,
         exchange=venue,
+        formats_detected=sorted(formats_seen),
         source=source,
         license_note=license_note,
         imported_at=datetime.now(UTC).isoformat(),
@@ -239,12 +367,14 @@ def parse_eod_batch(
         date_min=str(min(days_seen)) if days_seen else None,
         date_max=str(max(days_seen)) if days_seen else None,
         accepted_count=len(accepted),
+        turnover_count=len(turnover_map),
         skipped_checkpoint=skipped_checkpoint,
         skipped_duplicate=skipped_duplicate,
         quarantined_count=quarantined_count,
         quarantine=quarantine,
         calendar=calendar,
         records=accepted,
+        turnover_map=turnover_map,
     )
 
 
@@ -277,6 +407,7 @@ def scan_dataset_directory(
     reject_synthetic: bool = True,
     expected_days: set[date] | None = None,
     as_of_max: date | None = None,
+    eod_format: EodFormat = "auto",
     max_retries: int = 3,
     wait=sleep,
 ) -> dict:
@@ -312,6 +443,7 @@ def scan_dataset_directory(
                     reject_synthetic=reject_synthetic,
                     as_of_max=as_of_max,
                     expected_days=expected_days,
+                    eod_format=eod_format,
                 )
                 break
             except OSError as exc:
@@ -322,7 +454,9 @@ def scan_dataset_directory(
         else:
             assert last_err is not None
             raise last_err
-        summary = {k: v for k, v in batch.items() if k != "records"}
+        summary = {
+            k: v for k, v in batch.items() if k not in {"records", "turnover_map"}
+        }
         results.append(summary)
         processed[digest] = dict(
             file=path.name,
