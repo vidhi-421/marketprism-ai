@@ -212,6 +212,15 @@ def check_analysis_archive(db, file):
         assert r["sample_size"] == 100 and r["trend"] == expected
         assert set(r["forecasts"]) == {"1D", "5D", "20D"}
         assert all(f["direction"] == expected for f in r["forecasts"].values())
+        risk = client.post(
+            f"{root}/{key}/risk-guidance",
+            json={"exchange": venue, "capital": 1000, "allocation": 100},
+        ).json()
+        assert risk["exchange"] == venue and risk["source_timestamp"] == str(
+            sessions[-1]
+        )
+        assert risk["outcomes"] >= 30 and risk["reason"] == "missing_gain_or_loss"
+        assert risk["scenario"]["at_stop"] is None and risk["kelly"] is None
     check_desk(db, key, sessions)
     db.execute(
         "update marketprism_coverage.daily set prices='{}' where isin=%s and exchange='NSE'",

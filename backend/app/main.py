@@ -11,13 +11,14 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.adapters.provider import configured, demo_mode
-from app.api import chat, desk, hooks, private
+from app.api import chat, desk, hooks, private, risk
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
 app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
 app.include_router(desk.router)
+app.include_router(risk.router)
 app.include_router(chat.router)
 app.include_router(private.router)
 app.include_router(hooks.router)
@@ -39,7 +40,7 @@ async def identify(request, call_next):
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
     if request.url.path.startswith("/v1/desk/") or request.url.path.endswith(
-        "/analysis"
+        ("/analysis", "/risk-guidance")
     ):
         response.headers["Cache-Control"] = "no-store"
     logging.getLogger("uvicorn.error").info(
@@ -70,7 +71,7 @@ async def error(request, exc):
         request.url.path.startswith("/v1/desk/")
         or request.url.path.startswith("/v1/securities")
         and (
-            request.url.path.endswith(("/quote", "/analysis"))
+            request.url.path.endswith(("/quote", "/analysis", "/risk-guidance"))
             or request.query_params.get("source", "demo") != "demo"
         )
     ):

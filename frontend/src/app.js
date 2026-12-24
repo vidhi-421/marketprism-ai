@@ -1,4 +1,5 @@
 import { label, pct, query, forecastRows, explain } from "./model.js";
+import { RiskGuidancePanel } from "./risk.js";
 const el = (id) => document.getElementById(id);
 const form = (id) => /** @type {HTMLFormElement} */ (el(id));
 const values = (id) => Object.fromEntries(new FormData(form(id)));
@@ -48,6 +49,7 @@ function table(parent, headers, rows) {
 }
 function clearDetail() {
   selection++;
+  el("risk").replaceChildren();
   el("detail").textContent = "Choose a listing for research.";
   el("alert").hidden = el("replay").hidden = true;
   el("filings").replaceChildren();
@@ -102,6 +104,8 @@ async function load(reset = true) {
         const button = add(line, "button", ex + " " + symbol);
         button.onclick = () => {
           if (!token) {
+            clearDetail();
+            RiskGuidancePanel(el("risk"), api, item.isin, ex);
             el("detail").textContent =
               "DEMO · No exchange analysis for synthetic listings.";
             return;
@@ -126,6 +130,7 @@ async function detail(date) {
     { isin, exchange, name } = current;
   panel.textContent = "Loading…";
   const prefix = "desk/" + isin + "/";
+  RiskGuidancePanel(el("risk"), api, isin, exchange, date);
   el("replay").hidden = false;
   if (!date) {
     el("alert").hidden = false;

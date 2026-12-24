@@ -189,6 +189,43 @@ Set TEST_DATABASE_URL only to a disposable local PostgreSQL cluster to include
 the restricted-role integration test. Its synthetic fixtures stay in a rolled-back
 test transaction.
 
+### Risk & Guidance
+
+Use GET `/v1/securities/{isin}/risk-guidance?exchange=NSE&horizon=1D` for the
+evidence view. Horizons are 1D, 5D and 20D. Optional as_of (YYYY-MM-DD)
+selects a historical replay with freshness measured at that cutoff.
+The same private archive authentication and RLS policies apply. DEMO
+listings display insufficient evidence and allow only hypothetical declines.
+
+POST to the same path for calculations. Send a JSON body with exchange,
+capital in INR, optional allocation in INR, horizon, fraction (quarter or
+half), loss_budget (default 0.01), optional as_of and optional sector_exposure.
+Rates are fractions in the API and percentages on screen. Sector exposure
+means existing exposure to this same sector as a share of total capital,
+excluding the new hypothetical amount. Combined exposure above 25% triggers
+an illustrative warning. Unknown exposure produces no assessment. The server
+does not persist financial inputs or include them in request audit metadata.
+
+The calculation uses only matured, non-flat observations from the selected
+exchange, forecast horizon and direction. A win means the observed close rose
+relative to the origin close, including for downward forecast groups.
+Both gains and losses and at least 30 observations are required. Overlapping
+windows can be correlated. The model score gates evidence quality and never
+supplies the historical win rate. The server computes p, mean gain W and
+mean absolute loss L. It rejects client overrides.
+
+The illustrative allocation ranges from zero to the smaller of 5%, the
+selected loss budget divided by estimated downside, and nonnegative
+fractional Kelly (one quarter or one half of p/L − (1−p)/W). The reference
+is two 14-period ATRs below the observed close. A distance below 4% is low,
+4% to below 8% medium and 8% or more high. These are illustrative volatility
+bands. Reward per unit of risk divides W by the downside fraction. The maximum
+acceptable loss is a scenario budget. Actual losses may exceed it. The impact
+table uses the amount entered even if it exceeds the educational range.
+No execution, portfolio changes or delivery occur.
+
+Educational risk guidance only. Not personalised investment advice.
+
 ### Private scanner and disclosures
 
 After the coverage setup, run `python -m app.workers.research install` once as migration owner on the intended PostgreSQL database. This installs the optional [research schema](app/db/research.sql) alongside the archive without changing the DEMO registry. The API role can read the two new RLS tables. The worker role can read listings and observations and append summaries and filings. Do not expose this schema via PostgREST. Keep credentials in the protected environment and use separate runtime and owner sessions. Include the private schema in authorized backups.

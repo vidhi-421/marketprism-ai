@@ -1,6 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { explain, label, pct, forecastRows, query } from "./src/model.js";
+import { rangeText, impactRows, rupees } from "./src/risk.js";
+test("allocation uses Indian rupees and never substitutes a missing value", () => {
+  assert.equal(rupees(100000), "₹1,00,000.00");
+  assert.equal(rangeText(null), "Unavailable");
+  assert.equal(
+    rangeText({ allocation_max: 0.025, allocation_max_inr: 2500 }),
+    "0% – 2.5% · up to ₹2,500.00",
+  );
+});
+test("hypothetical impact rows separate security declines and capital losses", () => {
+  const data = {
+    at_stop: null,
+    declines: [0.01, 0.03, 0.05, 0.1].map((decline) => ({
+      decline,
+      loss_inr: 10000 * decline,
+      portfolio_loss: decline / 10,
+    })),
+  };
+  assert.deepEqual(impactRows(data), [
+    ["1.0%", "₹100.00", "0.1%"],
+    ["3.0%", "₹300.00", "0.3%"],
+    ["5.0%", "₹500.00", "0.5%"],
+    ["10.0%", "₹1,000.00", "1.0%"],
+  ]);
+  data.at_stop = { decline: 0.04, loss_inr: 400, portfolio_loss: 0.004 };
+  assert.deepEqual(impactRows(data)[0], [
+    "Reference · 4.0%",
+    "₹400.00",
+    "0.4%",
+  ]);
+});
 test("filters encode exchange names and symbols, retaining zero offsets", () => {
   assert.equal(
     String(

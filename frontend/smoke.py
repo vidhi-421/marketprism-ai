@@ -46,6 +46,68 @@ def respond(route):
                 "total": 1,
             }
         )
+    if path.endswith("/risk-guidance"):
+        post = route.request.method == "POST"
+        result = {
+            "exchange": "NSE",
+            "data_status": "HISTORICAL",
+            "source_timestamp": "2025-01-02",
+            "source": "Fixture",
+            "horizon": "1D",
+            "outcomes": 40,
+            "confidence": 0.83,
+            "english": "Example explanation",
+            "hinglish": "Test explanation",
+        }
+        if "horizon=5D" in url.query:
+            return route.fulfill(
+                json={
+                    **result,
+                    "horizon": "5D",
+                    "abstained": True,
+                    "risk_level": "Insufficient evidence",
+                    "kelly_message": "Kelly sizing unavailable: insufficient verified historical outcomes.",
+                }
+            )
+        if post:
+            assert route.request.post_data_json == {
+                "exchange": "NSE",
+                "capital": 100000,
+                "allocation": 10000,
+                "horizon": "1D",
+                "sector_exposure": 0.2,
+                "fraction": "half",
+                "loss_budget": 0.01,
+            }
+            result["scenario"] = {
+                "at_stop": {"loss_inr": 400, "decline": 0.04, "portfolio_loss": 0.004},
+                "declines": [
+                    {"decline": d, "loss_inr": 10000 * d, "portfolio_loss": d / 10}
+                    for d in (0.01, 0.03, 0.05, 0.1)
+                ],
+                "sector_after": 0.3,
+                "concentration_warning": True,
+            }
+        return route.fulfill(
+            json={
+                **result,
+                "abstained": False,
+                "risk_level": "Medium risk",
+                "estimated_downside": 0.04,
+                "reward_per_risk": 1,
+                "stop_loss_reference": 96,
+                "kelly": {
+                    "allocation_max": 0.05,
+                    "allocation_max_inr": 5000 if post else None,
+                    "loss_budget": 0.01,
+                },
+                "evidence": {
+                    "win_probability": 0.6,
+                    "average_win": 0.04,
+                    "average_loss": 0.02,
+                },
+            }
+        )
     if path.endswith(("/analysis", "/backtest")):
         return route.fulfill(
             json={
@@ -80,6 +142,27 @@ if __name__ == "__main__":
         page.get_by_text("Connect", exact=True).click()
         page.get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
+        panel = page.locator("#risk")
+        panel.get_by_text("Risk & Guidance").wait_for()
+        panel.get_by_text("Medium risk").wait_for()
+        probability = panel.get_by_label("Historical win probability")
+        assert not probability.is_editable() and probability.input_value() == "60.0%"
+        panel.get_by_label("Total capital").fill("100000")
+        panel.get_by_label("Hypothetical allocation").fill("10000")
+        panel.get_by_label("Existing same-sector").fill("20")
+        panel.get_by_label("Kelly fraction").select_option("half")
+        panel.get_by_text("Calculate impact").click()
+        panel.get_by_text("Concentration warning", exact=False).wait_for()
+        panel.get_by_text("₹400.00", exact=True).wait_for()
+        panel.get_by_text("up to ₹5,000.00", exact=False).wait_for()
+        page.set_viewport_size({"width": 375, "height": 800})
+        assert panel.evaluate("n => n.scrollWidth <= n.clientWidth")
+        panel.get_by_label("Forecast horizon").select_option("5D")
+        panel.get_by_text(
+            "Kelly sizing unavailable: insufficient verified historical outcomes."
+        ).wait_for()
+        assert not panel.get_by_label("Kelly fraction").is_visible()
+        assert not panel.get_by_text("₹400.00").count()
         page.locator("[name=as_of]").fill("2025-01-02")
         page.get_by_text("Replay to date").click()
         page.get_by_text("Fixture · Historical replay").wait_for()

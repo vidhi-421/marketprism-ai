@@ -152,6 +152,91 @@ section form {
 [hidden] {
   display: none;
 }
+.risk {
+  margin-top: 20px;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid #587087;
+  border-radius: 9px;
+  background: #30455a;
+  overflow-wrap: anywhere;
+}
+.risk h2 {
+  font-size: 20px;
+}
+.risk .badge {
+  display: inline-block;
+  font-size: 14px;
+  padding: 5px 11px;
+  background: #465d73;
+  border-radius: 16px;
+  letter-spacing: 0;
+}
+.risk [data-level="Low risk"] {
+  background: #a4e7d1;
+  color: #123d3b;
+}
+.risk [data-level="Medium risk"] {
+  background: #ffe2a3;
+  color: #543506;
+}
+.risk [data-level="High risk"] {
+  background: #ffc2c2;
+  color: #602d35;
+}
+.risk dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px 14px;
+}
+.risk dt {
+  color: #d0e3f4;
+}
+.risk dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.risk-inputs {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.risk label {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  gap: 5px;
+  font-size: 13px;
+  min-width: 0;
+}
+.risk input,
+.risk select {
+  width: 100%;
+  min-width: 0;
+}
+.risk input[readonly] {
+  color: #c4d6e6;
+}
+.risk form {
+  display: block;
+}
+.risk button {
+  margin-top: 14px;
+}
+.risk .disclaimer {
+  border-top: 1px solid #587087;
+  padding-top: 12px;
+  margin-bottom: 0;
+}
+.risk .warning {
+  color: #ffe2a3;
+}
+.risk-table {
+  overflow: auto;
+}
+.risk [hidden] {
+  display: none;
+}
 @media (max-width: 850px) {
   .grid {
     display: block;
