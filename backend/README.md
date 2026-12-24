@@ -189,6 +189,97 @@ Set TEST_DATABASE_URL only to a disposable local PostgreSQL cluster to include
 the restricted-role integration test. Its synthetic fixtures stay in a rolled-back
 test transaction.
 
+### Personal Research & Allocation Guide
+
+Connect with an individual private token in the dashboard. The guide follows
+the scanner filters. Complete the form once per open page, then select a
+listing from the directory or open the mutual-fund tab. Clear profile removes
+the form and results. No profile, income, holdings, financial goal or private
+question is persisted. Reloading or reconnecting starts a new session. The
+only planning audit fields are request ID, operation and data status. Keep
+request body capture disabled at the proxy and in observability tools.
+
+All six endpoints require the existing bearer authentication. Responses use
+Cache-Control no-store. No personal session identifier is passed in a URL.
+
+| Endpoint | Contract |
+| --- | --- |
+| GET /v1/planning/profile | Returns an empty profile, required fields and illustrative screening thresholds. |
+| POST /v1/planning/assessment | Send the form as JSON. Returns hypothetical cash flow, readiness, priorities, goal gap and decline scenarios. |
+| GET /v1/planning/compare/{symbol} | Specify exchange=NSE or BSE. Use ISIN, venue symbol or BSE code, plus optional horizon 1D, 5D or 20D. Unknown or ambiguous matches abstain. |
+| GET /v1/mutual-funds | Returns eligible schemes from the authorised import, or explicit unavailability. |
+| GET /v1/mutual-funds/{scheme_id} | One scheme in the same schemes array. |
+| POST /v1/mutual-funds/compare | JSON object with scheme_ids, an array of two to four distinct IDs. All requested records must be fresh. |
+
+Assessment requires monthly_income (take-home), monthly_expenses (excluding
+debt payments), emi, savings (including investments but excluding the separate
+emergency_fund), emergency_fund, financial_goal, goal_remaining,
+timeline_months, monthly_investable, risk_preference (conservative, balanced
+or aggressive), stock_exposure, mutual_fund_exposure, sector_exposure and
+loss_budget_percent. Use rupees and percentages from 0 to 100 on this route.
+Report the largest current sector exposure as a percentage of savings.
+The risk endpoint itself uses fractions. The guide converts automatically.
+
+These are application assumptions for education, not regulatory thresholds.
+Surplus is monthly income less expenses and debt payments. Debt pressure
+starts at 40% of income. With zero income the ratio is unavailable. The
+reserve target is six months of expenses including EMI. A reserve shortfall,
+nonpositive surplus, high debt, a timeline under 12 months or no available
+capacity pauses the scenario. The required contribution divides the remaining
+goal by months with no assumed returns. The goal shortfall compares that
+contribution to positive surplus limited by the stated monthly budget.
+
+The monthly ceiling is shared, never additive across securities. It is limited
+by positive surplus, the stated budget, unallocated capital, the 5% cap,
+remaining sector capacity and the amount that would exhaust the declared loss
+budget in a hypothetical 10% decline. The concentration check assumes the
+entire amount increases the largest sector and warns above 25%. The stock
+panel further limits its educational range to the verified Kelly ceiling.
+No Kelly estimate is computed for funds. The stress table remains hypothetical.
+
+The profile screen matches conservative, balanced and aggressive preferences
+to stock volatility bands up to low, medium and high respectively. The separate
+fund screen uses the first two, four or six [Riskometer bands](https://investor.sebi.gov.in/riskometer.html).
+The two scales measure different risks. Neither establishes future performance.
+The existing security analysis below the guide contains technicals, issuer
+disclosures, fundamentals and replay. The profile comparison uses the latest
+window and is hidden when viewing a dated replay.
+
+#### Optional verified mutual-fund import
+
+No provider is enabled by default. There is no sample catalog or internet
+fallback. Install the optional private schema after runtime_roles.sql as the
+database owner. Keep marketprism_funds outside exposed Supabase schemas.
+The API group receives only SELECT with RLS. No personal data goes into it.
+Use a protected import account with permission to replace the snapshot.
+
+```sh
+python -m app.workers.funds install
+python -m app.workers.funds import --file /private/schemes.json --sha256 TRUSTED_SHA256
+```
+
+Set FUND_IMPORT_AUTHORIZED=true only on the import job after verifying the
+publisher, licensing and checksum through a trusted channel. The hash verifies
+file integrity, not publisher identity. Set FUND_PROVIDER=verified-import on
+the API after successful import. Include the schema in authorised backups.
+Imports are atomic full replacements. Omitted schemes leave the catalog.
+Repeated identical imports are no-ops. Future dates, snapshots over 45 days
+old, duplicate IDs, bad weights and older or conflicting records are rejected.
+
+Supply a UTF-8 JSON array up to 32 MiB using the [Scheme model](app/adapters/funds.py).
+Required keys are scheme_id, scheme_name, amc, plan (direct or regular),
+option (growth or IDCW), category (equity, debt or hybrid), riskometer
+(low, low_to_moderate, moderate, moderately_high, high or very_high),
+expense_ratio_percent, aum_inr, exit_load, minimum_sip_inr,
+minimum_lump_sum_inr, return_1y_percent, return_3y_percent, return_5y_percent,
+holdings, sector_exposure, source and timezone-aware source_timestamp.
+Use published trailing one-year and annualised three- and five-year returns
+on a consistent basis. Use null for unavailable returns and minimums. Holdings
+and sector exposure are maps of reported names to percentages. Never infer
+missing holdings or use private URLs or credentials in the source label.
+
+Educational research guidance only. Not personalised investment advice.
+
 ### Risk & Guidance
 
 Use GET `/v1/securities/{isin}/risk-guidance?exchange=NSE&horizon=1D` for the

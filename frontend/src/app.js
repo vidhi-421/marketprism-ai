@@ -1,5 +1,6 @@
 import { label, pct, query, forecastRows, explain } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
+import { PlanningGuide } from "./planning.js";
 const el = (id) => document.getElementById(id);
 const form = (id) => /** @type {HTMLFormElement} */ (el(id));
 const values = (id) => Object.fromEntries(new FormData(form(id)));
@@ -47,6 +48,17 @@ function table(parent, headers, rows) {
     row.forEach((x) => add(tr, "td", x ?? "—"));
   }
 }
+const guide = PlanningGuide(el("guide"), api, () => {
+  el("risk").replaceChildren();
+  if (current && !guide.active())
+    RiskGuidancePanel(
+      el("risk"),
+      api,
+      current.isin,
+      current.exchange,
+      current.date,
+    );
+});
 function clearDetail() {
   selection++;
   el("risk").replaceChildren();
@@ -57,6 +69,8 @@ function clearDetail() {
 }
 async function load(reset = true) {
   const id = ++run;
+  current = undefined;
+  guide.choose(null);
   clearDetail();
   if (reset) offset = 0;
   el("list").replaceChildren();
@@ -125,12 +139,14 @@ async function load(reset = true) {
 }
 async function detail(date) {
   clearDetail();
+  current.date = date;
+  guide.choose(current);
   const id = selection,
     panel = el("detail"),
     { isin, exchange, name } = current;
   panel.textContent = "Loading…";
   const prefix = "desk/" + isin + "/";
-  RiskGuidancePanel(el("risk"), api, isin, exchange, date);
+  if (!guide.active()) RiskGuidancePanel(el("risk"), api, isin, exchange, date);
   el("replay").hidden = false;
   if (!date) {
     el("alert").hidden = false;
@@ -257,6 +273,7 @@ el("access").onsubmit = async (e) => {
   el("answer").textContent = "";
   ranked = true;
   const active = token;
+  guide.connect(Boolean(token));
   load();
   try {
     const d = await api("desk/filters");

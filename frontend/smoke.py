@@ -46,6 +46,64 @@ def respond(route):
                 "total": 1,
             }
         )
+    if path == "/v1/planning/profile":
+        return route.fulfill(
+            json={
+                "profile": None,
+                "stored": False,
+                "rules": {
+                    "reserve_months": 6,
+                    "debt_warning_percent": 40,
+                    "minimum_timeline_months": 12,
+                    "allocation_cap_percent": 5,
+                },
+            }
+        )
+    if path == "/v1/planning/assessment":
+        body = route.request.post_data_json
+        assert route.request.method == "POST" and not url.query
+        ready = body["monthly_income"] > 30000
+        return route.fulfill(
+            json={
+                "ready": ready,
+                "readiness": "Ready for research" if ready else "Prioritise resilience",
+                "guidance": "May be suitable for further research."
+                if ready
+                else "Do not allocate currently.",
+                "monthly_surplus": body["monthly_income"] - 30000,
+                "debt_to_income": 0.125,
+                "emergency_target": 180000,
+                "emergency_gap": 0,
+                "goal_monthly_contribution": 10000,
+                "goal_shortfall": 0,
+                "maximum_monthly_allocation": 5000 if ready else 0,
+                "loss_budget_inr": 1000,
+                "english": "Review your budget.",
+                "hinglish": "Budget dekhein.",
+            }
+        )
+    if path == "/v1/planning/compare/fixture":
+        return route.fulfill(
+            json={
+                "source": "Fixture",
+                "data_status": "HISTORICAL",
+                "exchange": "NSE",
+                "suitability": {"balanced": "May be suitable for further research."},
+                "risk": {
+                    "risk_level": "Medium risk",
+                    "data_status": "HISTORICAL",
+                    "outcomes": 40,
+                    "horizon": "1D",
+                },
+            }
+        )
+    if path == "/v1/mutual-funds":
+        return route.fulfill(
+            json={
+                "abstained": True,
+                "message": "Mutual-fund data unavailable: connect an authorised source or import a verified file.",
+            }
+        )
     if path.endswith("/risk-guidance"):
         post = route.request.method == "POST"
         result = {
@@ -70,23 +128,32 @@ def respond(route):
                 }
             )
         if post:
-            assert route.request.post_data_json == {
+            payload = route.request.post_data_json
+            assert payload == {
                 "exchange": "NSE",
                 "capital": 100000,
-                "allocation": 10000,
+                "allocation": 10000 if payload["fraction"] == "half" else 5000,
                 "horizon": "1D",
                 "sector_exposure": 0.2,
-                "fraction": "half",
+                "fraction": "half" if payload["allocation"] == 10000 else "quarter",
                 "loss_budget": 0.01,
             }
             result["scenario"] = {
-                "at_stop": {"loss_inr": 400, "decline": 0.04, "portfolio_loss": 0.004},
+                "at_stop": {
+                    "loss_inr": payload["allocation"] * 0.04,
+                    "decline": 0.04,
+                    "portfolio_loss": payload["allocation"] * 0.04 / 100000,
+                },
                 "declines": [
-                    {"decline": d, "loss_inr": 10000 * d, "portfolio_loss": d / 10}
+                    {
+                        "decline": d,
+                        "loss_inr": payload["allocation"] * d,
+                        "portfolio_loss": d * payload["allocation"] / 100000,
+                    }
                     for d in (0.01, 0.03, 0.05, 0.1)
                 ],
-                "sector_after": 0.3,
-                "concentration_warning": True,
+                "sector_after": 0.2 + payload["allocation"] / 100000,
+                "concentration_warning": payload["allocation"] > 5000,
             }
         return route.fulfill(
             json={
@@ -128,6 +195,56 @@ def respond(route):
     )
 
 
+def check_planning(page):
+    guide = page.locator("#guide")
+    form = guide.locator("details form").first
+    assert not form.evaluate("f=>f.checkValidity()")
+    for name, value in {
+        "monthly_income": 80000,
+        "monthly_expenses": 20000,
+        "emi": 10000,
+        "savings": 100000,
+        "emergency_fund": 180000,
+        "goal_remaining": 240000,
+        "timeline_months": 24,
+        "monthly_investable": 10000,
+        "stock_exposure": 20,
+        "mutual_fund_exposure": 30,
+        "sector_exposure": 20,
+        "loss_budget_percent": 1,
+    }.items():
+        form.locator(f"[name={name}]").fill(str(value))
+    form.locator("[name=financial_goal]").select_option("Home")
+    form.locator("[name=risk_preference]").select_option("balanced")
+    assert form.evaluate("f=>f.checkValidity()")
+    form.get_by_text("Assess readiness").click()
+    guide.get_by_text("Ready for research", exact=True).wait_for()
+    guide.get_by_text("₹50,000.00", exact=True).wait_for()
+    guide.get_by_text("Hinglish", exact=True).click()
+    guide.get_by_text("Budget dekhein.").wait_for()
+    guide.get_by_text("English", exact=True).click()
+    guide.get_by_text("Review your budget.").wait_for()
+    guide.get_by_text("₹200.00", exact=True).wait_for()
+    assert guide.evaluate("n=>n.scrollWidth<=n.clientWidth")
+    assert not any(
+        word in button.lower().split()
+        for button in page.locator("button").all_text_contents()
+        for word in ["buy", "sell", "order", "execute", "invest"]
+    )
+    guide.get_by_text("Mutual funds", exact=True).click()
+    guide.get_by_text("Mutual-fund data unavailable", exact=False).wait_for()
+    guide.get_by_text("Stocks", exact=True).click()
+    guide.get_by_text("Risk & Guidance", exact=True).wait_for()
+    guide.get_by_text("Financial profile", exact=False).click()
+    form.locator("[name=monthly_income]").fill("30000")
+    form.get_by_text("Assess readiness").click()
+    guide.locator(".readiness").get_by_text("Do not allocate currently.").wait_for()
+    assert not page.get_by_text("Educational allocation range").count()
+    guide.get_by_text("Financial profile", exact=False).click()
+    form.get_by_text("Clear profile").click()
+    assert not guide.locator("[name=monthly_income]").input_value()
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
@@ -163,6 +280,7 @@ if __name__ == "__main__":
         ).wait_for()
         assert not panel.get_by_label("Kelly fraction").is_visible()
         assert not panel.get_by_text("₹400.00").count()
+        check_planning(page)
         page.locator("[name=as_of]").fill("2025-01-02")
         page.get_by_text("Replay to date").click()
         page.get_by_text("Fixture · Historical replay").wait_for()

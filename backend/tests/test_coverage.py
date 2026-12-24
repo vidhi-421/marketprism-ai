@@ -221,6 +221,12 @@ def check_analysis_archive(db, file):
         )
         assert risk["outcomes"] >= 30 and risk["reason"] == "missing_gain_or_loss"
         assert risk["scenario"]["at_stop"] is None and risk["kelly"] is None
+        with patch("app.api.planning.audit"):
+            comparison = client.get(
+                f"/v1/planning/compare/{symbol}?exchange={venue}"
+            ).json()
+        assert comparison["isin"] == key and comparison["exchange"] == venue
+        assert comparison["suitability"]["balanced"] == "Insufficient evidence"
     check_desk(db, key, sessions)
     db.execute(
         "update marketprism_coverage.daily set prices='{}' where isin=%s and exchange='NSE'",

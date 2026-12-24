@@ -2,6 +2,7 @@ services:
   backend:
     build: ./backend
     environment:
+      FUND_PROVIDER:
       MARKET_DATA_PROVIDER:
       UPSTOX_ANALYTICS_TOKEN:
       MARKET_DATA_API_KEY:

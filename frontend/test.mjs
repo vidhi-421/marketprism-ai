@@ -1,7 +1,25 @@
 import { test } from "node:test";
+import { suitability } from "./src/planning.js";
 import assert from "node:assert/strict";
 import { explain, label, pct, forecastRows, query } from "./src/model.js";
 import { rangeText, impactRows, rupees } from "./src/risk.js";
+test("readiness and evidence override profile matching", () => {
+  const item = {
+    suitability: { balanced: "May be suitable for further research." },
+  };
+  assert.equal(
+    suitability({ ready: false }, item, "balanced"),
+    "Do not allocate currently.",
+  );
+  assert.equal(
+    suitability({ ready: true }, { ...item, abstained: true }, "balanced"),
+    "Insufficient evidence",
+  );
+  assert.equal(
+    suitability({ ready: true }, item, "balanced"),
+    item.suitability.balanced,
+  );
+});
 test("allocation uses Indian rupees and never substitutes a missing value", () => {
   assert.equal(rupees(100000), "₹1,00,000.00");
   assert.equal(rangeText(null), "Unavailable");

@@ -208,7 +208,14 @@ function guidance(data) {
   );
   return block;
 }
-export function RiskGuidancePanel(host, api, isin, exchange, asOf) {
+export function RiskGuidancePanel(
+  host,
+  api,
+  isin,
+  exchange,
+  asOf,
+  plan = null,
+) {
   const panel = node("article", "", "risk");
   panel.setAttribute("aria-label", "Risk & Guidance");
   host.replaceChildren(panel);
@@ -251,6 +258,21 @@ export function RiskGuidancePanel(host, api, isin, exchange, asOf) {
     fields,
     node("button", "Calculate impact"),
   );
+  if (plan) {
+    for (const [name, value] of Object.entries({
+      capital: plan.capital,
+      allocation: plan.limit,
+      sector: plan.sector,
+      budget: plan.budget,
+    })) {
+      const input = /** @type {HTMLInputElement} */ (
+        form.elements.namedItem(name)
+      );
+      input.defaultValue = String(value);
+      input.value = input.defaultValue;
+      input.readOnly = name !== "allocation";
+    }
+  }
   panel.append(
     node("h2", "Risk & Guidance"),
     picker,
@@ -281,6 +303,11 @@ export function RiskGuidancePanel(host, api, isin, exchange, asOf) {
         post ? inputs(form, options) : undefined,
       );
       if (id !== generation || !panel.isConnected) return;
+      if (plan && data.kelly) {
+        const k = data.kelly;
+        k.allocation_max_inr = Math.min(k.allocation_max_inr, plan.limit);
+        k.allocation_max = k.allocation_max_inr / plan.capital;
+      }
       status.textContent = "";
       evidence.replaceChildren(EvidenceStatus(data), KellyCalculator(data));
       results.replaceChildren(guidance(data), ImpactSimulator(data));
@@ -304,7 +331,7 @@ export function RiskGuidancePanel(host, api, isin, exchange, asOf) {
   };
   horizon.onchange = () => {
     form.reset();
-    load(false);
+    load(Boolean(plan));
   };
-  load(false);
+  load(Boolean(plan));
 }

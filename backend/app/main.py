@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.adapters.provider import configured, demo_mode
-from app.api import chat, desk, hooks, private, risk
+from app.api import chat, desk, hooks, planning, private, risk
 from app.api.routes import reply, router
 from app.config import allowed_origins
 
@@ -19,6 +19,7 @@ app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
 app.include_router(desk.router)
 app.include_router(risk.router)
+app.include_router(planning.router)
 app.include_router(chat.router)
 app.include_router(private.router)
 app.include_router(hooks.router)
@@ -39,9 +40,9 @@ async def identify(request, call_next):
     except Exception:
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
-    if request.url.path.startswith("/v1/desk/") or request.url.path.endswith(
-        ("/analysis", "/risk-guidance")
-    ):
+    if request.url.path.startswith(
+        ("/v1/desk/", "/v1/planning/", "/v1/mutual-funds")
+    ) or request.url.path.endswith(("/analysis", "/risk-guidance")):
         response.headers["Cache-Control"] = "no-store"
     logging.getLogger("uvicorn.error").info(
         json.dumps(
@@ -67,6 +68,17 @@ async def identify(request, call_next):
 async def error(request, exc):
     status = getattr(exc, "status_code", 422)
     message = getattr(exc, "detail", "Invalid request parameter")
+    if request.url.path.startswith(("/v1/planning/", "/v1/mutual-funds")):
+        request.state.chat_status = "UNAVAILABLE"
+        return JSONResponse(
+            dict(
+                request_id=request.state.id,
+                data_status="UNAVAILABLE",
+                abstained=True,
+                error=dict(code=f"HTTP_{status}", message=message),
+            ),
+            status_code=status,
+        )
     if (
         request.url.path.startswith("/v1/desk/")
         or request.url.path.startswith("/v1/securities")

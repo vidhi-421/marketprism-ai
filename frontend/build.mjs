@@ -6,6 +6,8 @@ for (const file of [
   "app.js",
   "model.js",
   "risk.js",
+  "planning.js",
+  "planning.css",
 ]) {
   await cp("src/" + file, "dist/" + file);
 }

@@ -1,0 +1,116 @@
+#planning {
+  margin-top: 20px;
+  background: #293d51;
+  border-color: #587087;
+}
+#planning h2 {
+  font-size: clamp(18px, 2vw, 23px);
+  letter-spacing: -0.4px;
+}
+#guide {
+  overflow-wrap: anywhere;
+}
+#guide details {
+  margin: 14px 0;
+}
+#guide summary {
+  background: #30455a;
+}
+#guide > details > form:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+#guide fieldset,
+.fund-card {
+  padding: 16px;
+  border: 1px solid #465d73;
+  border-radius: 8px;
+  min-width: 0;
+  background: #26384b;
+}
+#guide fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+#guide legend {
+  padding: 0 6px;
+  font-weight: 600;
+  color: #b6d6f1;
+}
+#guide label {
+  display: grid;
+  gap: 6px;
+  color: #e2eef9;
+  font-size: 13px;
+  min-width: 0;
+}
+#guide input,
+#guide select {
+  min-width: 0;
+  width: 100%;
+  background: #30455a;
+}
+#guide .plan-facts,
+.fund-select,
+.funds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+#guide .plan-facts > div {
+  padding: 12px;
+  background: #354b61;
+  border-radius: 5px;
+}
+#guide .plan-facts dt {
+  color: #c4d6e6;
+  font-size: 13px;
+}
+#guide .plan-facts dd {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+#guide strong {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+#guide .caution {
+  color: #ffe2a3;
+}
+#guide .tabs,
+.guide-note {
+  border-top: 1px solid #465d73;
+  padding-top: 16px;
+  margin-top: 20px;
+}
+#guide .guide-note {
+  margin-bottom: 0;
+}
+#guide .risk {
+  margin: 15px 0;
+}
+#guide .risk input[readonly] {
+  background: #26384b;
+}
+#guide .funds {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+@media (max-width: 850px) {
+  #guide > details > form:not([hidden]) {
+    grid-template-columns: 1fr;
+  }
+  #guide fieldset {
+    padding: 12px;
+  }
+  #guide .plan-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #guide .plan-facts dd {
+    font-size: 14px;
+  }
+}

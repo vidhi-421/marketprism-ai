@@ -120,15 +120,20 @@ def simulate(inputs: Scenario, downside: float | None) -> Simulation | None:
     amount = inputs.allocation
     if amount is None:
         return None
+    return simulate_amount(inputs.capital, amount, inputs.sector_exposure, downside)
+
+
+def simulate_amount(
+    capital: float, amount: float, sector: float | None, downside: float | None
+) -> Simulation:
 
     def impact(move: float):
         loss = amount * move
         return Impact(
-            decline=move, loss_inr=round(loss, 2), portfolio_loss=loss / inputs.capital
+            decline=move, loss_inr=round(loss, 2), portfolio_loss=loss / capital
         )
 
-    sector = inputs.sector_exposure
-    after = sector + amount / inputs.capital if sector is not None else None
+    after = sector + amount / capital if sector is not None else None
     return Simulation(
         declines=[impact(move) for move in (0.01, 0.03, 0.05, 0.10)],
         at_stop=impact(downside) if downside else None,
