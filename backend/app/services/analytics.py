@@ -215,6 +215,8 @@ def var_and_es(returns: list[float], confidence: float = 0.95) -> dict | None:
     es = float(tail.mean()) if len(tail) else quantile
     return dict(
         confidence=confidence,
+        convention="positive_loss_fraction",
+        tail_return_quantile=quantile,
         var=max(0.0, -quantile),
         expected_shortfall=max(0.0, -es),
         samples=len(arr),
@@ -402,8 +404,10 @@ def compute_quant_suite(
     closes = _closes(bars)
     arith = arithmetic_returns(closes)
     logs = log_returns(closes)
-    ratios = risk_ratios(logs, risk_free_annual=risk_free_annual)
+    # Use arithmetic returns with arithmetic daily risk-free rate for Sharpe/Sortino consistency.
+    ratios = risk_ratios(arith, risk_free_annual=risk_free_annual)
     rolling_std_20 = pstdev(logs[-20:]) if len(logs) >= 20 else None
+    ann_log_vol = stdev(logs) * sqrt(TRADING_DAYS_PER_YEAR) if len(logs) >= 2 else None
     bench = None
     if benchmark_bars is not None and len(benchmark_bars) == len(bars):
         bench = benchmark_stats(arith, arithmetic_returns(_closes(benchmark_bars)))
@@ -420,6 +424,7 @@ def compute_quant_suite(
         ),
         volatility=dict(
             rolling_log_std20=rolling_std_20,
+            annualized_log_volatility=ann_log_vol,
             annualized_volatility=ratios["annualized_volatility"],
             downside_deviation_annual=ratios["downside_deviation_annual"],
         ),

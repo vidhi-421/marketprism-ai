@@ -218,7 +218,16 @@ def cqr_predict(
         return np.full_like(lo, -inf), np.full_like(hi, inf)
     adj_lo = lo - q
     adj_hi = hi + q
-    return np.minimum(adj_lo, adj_hi), np.maximum(adj_lo, adj_hi)
+    # When signed q_hat < 0 collapses an over-covering interval past width 0,
+    # collapse to the midpoint rather than flipping the inverted bounds wider.
+    crossed = adj_lo > adj_hi
+    if np.any(crossed):
+        mid = 0.5 * (adj_lo[crossed] + adj_hi[crossed])
+        adj_lo = adj_lo.copy()
+        adj_hi = adj_hi.copy()
+        adj_lo[crossed] = mid
+        adj_hi[crossed] = mid
+    return adj_lo, adj_hi
 
 
 def weighted_conformal_quantile(

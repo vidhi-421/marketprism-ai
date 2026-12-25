@@ -436,3 +436,34 @@ def champion_challenger(champion: dict, challenger: dict) -> dict:
         if n_s["accuracy"] < c_s["accuracy"]:
             return dict(promote=False, reason=f"accuracy_regressed_{split}")
     return dict(promote=True, reason="challenger_beats_champion_both_splits")
+
+
+def holm_bonferroni(p_values: list[float], *, alpha: float = 0.05) -> dict:
+    """Step-down Holm-Bonferroni FWER control (valid under arbitrary dependence)."""
+    m = len(p_values)
+    if m == 0 or not 0.0 < alpha < 1.0:
+        raise ValueError("Provide non-empty p_values and alpha in (0, 1)")
+    if any(not isfinite(p) or not 0.0 <= p <= 1.0 for p in p_values):
+        raise ValueError("p-values must lie in [0, 1]")
+    order = sorted(range(m), key=lambda i: p_values[i])
+    rejected = [False] * m
+    adjusted = [0.0] * m
+    running_max = 0.0
+    stopped = False
+    for rank, idx in enumerate(order):
+        mult = m - rank
+        adj = min(1.0, p_values[idx] * mult)
+        running_max = max(running_max, adj)
+        adjusted[idx] = running_max
+        if not stopped and p_values[idx] <= alpha / mult:
+            rejected[idx] = True
+        else:
+            stopped = True
+    return dict(
+        method="holm_bonferroni",
+        assumption="arbitrary_dependence_valid",
+        alpha=alpha,
+        m=m,
+        rejected=rejected,
+        adjusted_p_values=adjusted,
+    )

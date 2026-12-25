@@ -153,13 +153,22 @@ function choose(item) {
         const m = d.indicators;
         add(panel, "h3", "DEMO daily technical indicators (" + d.sample_size + " sessions)");
         add(panel, "p", label(d));
+        const volRatio = Number.isFinite(m.volume_ratio)
+          ? m.volume_ratio
+          : Number.isFinite(m.volume_change)
+            ? 1 + m.volume_change
+            : null;
         table(
           panel,
           ["RSI", "MACD", "ATR", "VWAP proxy", "Volume ratio"],
           [
-            [m.rsi14, m.macd, m.atr14, m.vwap20_typical, m.volume_ratio].map((n) =>
-              Number.isFinite(n) ? n.toFixed(2) : "—",
-            ),
+            [
+              m.rsi14 ?? m.rsi14_simple,
+              m.macd,
+              m.atr14 ?? m.atr14_simple,
+              m.vwap20_typical ?? m.vwap_window,
+              volRatio,
+            ].map((n) => (Number.isFinite(n) ? n.toFixed(2) : "—")),
           ],
         );
       })

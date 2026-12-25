@@ -68,6 +68,29 @@ class AuthorizedProvider(Provider, Protocol):
     def entitled(self, dataset: str) -> bool: ...
 
 
+class HistoricalBackfillProvider(AuthorizedProvider, Protocol):
+    """Read-only backfill interface ready for final-stage authorized provider (e.g. Upstox)."""
+
+    max_days_per_request: int
+    requests_per_second: float
+
+    def fetch_daily_chunk(
+        self,
+        isin: str,
+        exchange: Exchange,
+        start: datetime,
+        end: datetime,
+    ) -> list[Quote]: ...
+
+    def fetch_corporate_actions(
+        self,
+        isin: str,
+        exchange: Exchange,
+        start: datetime,
+        end: datetime,
+    ) -> list[Action]: ...
+
+
 class Replay:
     def metadata(self, time):
         return dict(
