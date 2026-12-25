@@ -1,0 +1,89 @@
+# MarketPrism AI — Kaggle Cloud Integration Report
+
+**Date:** 2026-12-25
+**Repository:** `https://github.com/vidhi-421/marketprism-ai` (`main`, base commit `43cb2f49cfa9126661e1f5016003108821dff781`)
+**Detailed Dataset Scoring:** [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX.md)
+**Cloud Assets:** `kaggle/`, `backend/app/workers/kaggle_cloud.py`, `backend/tests/test_kaggle_cloud.py`
+
+> [!IMPORTANT]
+> **Compliance Confirmation:**
+> - **Zero local raw market datasets downloaded** (`C:\marketprism-data\` verified empty: `0` files).
+> - **Zero paid services used** (free Kaggle CPU quota only; `enable_gpu: false`, `enable_internet: false`).
+> - **Zero real market-data training executed** (synthetic random-walk smoke test only; real dataset gate requires explicit approval).
+> - **Zero credentials exposed or committed** (`KAGGLE_API_TOKEN` loaded strictly in memory from Windows User environment scope).
+> - **No Upstox activation, no deployment, no live WhatsApp, no trading/brokerage.**
+> - **Remote branches checked (`git ls-remote --heads origin`):** Only `refs/heads/main` exists; no separate Claude research documentation branch was present to modify or disturb.
+
+---
+
+## 1. Verification Status Matrix
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| 1. Verify Kaggle authentication without exposing token | **PASS** | `KaggleApi.authenticate()` succeeded using `KAGGLE_API_TOKEN` (Windows User env scope). Username resolved to `vidhucode`; token redacted everywhere (`token_redacted: true`). CLI confirmed at `kaggle 2.2.6` via `py -m kaggle`. |
+| 2. Inspect & evaluate 8 requested datasets | **PASS** | Metadata, license tags, descriptions, sizes, update dates, and paginated file listings retrieved for all 8 slugs without downloading raw data. See [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX.md). |
+| 3. Discover additional datasets (fundamentals, corporate actions, macro, sentiment, India VIX, FII/DII) | **PASS** | Discovered 12+ supplementary datasets across all 6 categories, including `timontunes/nse-india-adjusted-equity-panel` (CC BY-NC 4.0, point-in-time adjusted 2016–2026 panel). |
+| 4. Evaluate licensing, provenance, coverage, bias, adjustments, leakage & horizon suitability | **PARTIAL** | Licensing, provenance, dates, survivorship bias, synthetic/leakage warnings, and `1D/5D/20D/60D` structural fit fully evaluated. Internal column null %, exact duplicate counts, and corporate-action accuracy remain `UNKNOWN` until cloud-only inspection is explicitly approved. |
+| 5. Prepare private Kaggle notebooks/scripts (no local downloads) | **PASS** | Added `kaggle/smoke_test.py`, `kaggle/smoke-test-metadata.json`, `kaggle/train_pipeline.py`, `kaggle/kernel-metadata.template.json`, and `kaggle/README.md` with `is_private: true` and `enable_internet: false`. |
+| 6. Automated submission, monitoring, checkpointing & artifact retrieval | **PASS** | Implemented `backend/app/workers/kaggle_cloud.py` with strict private-only guard, slug-resolution parser (fixed real Kaggle v2 title-to-slug mismatch), bounded polling, atomic checkpoints, raw-data extension blocklist, max-byte cap, and SHA-256 `manifest.json` verification. |
+| 7. Integrate MarketPrism math/ML/reliability gates (& Claude research docs when available) | **PASS** | Reuses `quant.py` purged splits (`1D=374`, `5D=780`, `20D=2970`, `60D=8810`), Platt calibration, inverse val-Brier ensemble, exact split conformal (`ceil((n+1)*(1-alpha))`), signed CQR midpoint collapse, `n_eff`, MBB CI, AURC, Holm-Bonferroni, and unchanged abstention gates. No separate research branch existed on `origin`. |
+| 8. Automated HPO, ensemble comparison, calibration, conformal, selective prediction & holdout pipeline | **PASS** | Ready in `kaggle/train_pipeline.py` (bounded CPU-only HPO scored strictly on validation Brier, holdout untouched). Tested in synthetic dry-run mode. |
+| 9. Minimal synthetic-data Kaggle cloud smoke test | **PASS** | Executed private kernel `vidhucode/marketprism-synthetic-smoke-test` (`kernelId: 154863655`, version 1) on Kaggle free CPU quota; completed in `11.262s`; tiny JSON artifacts retrieved & SHA-256 verified. |
+| 10. Free CPU/GPU automated training template | **PASS** | `kaggle/kernel-metadata.template.json` defaults to free CPU (`enable_gpu: false`), offline (`enable_internet: false`), private (`is_private: true`). Real-data mode gated by `ALLOW_REAL_MARKET_TRAINING=true` AND `REAL_DATASET_LICENSE_APPROVED=true`. |
+| 11. 90% accuracy experimental research target framing | **PASS** | Framed strictly as an **experimental research target** (`RESEARCH_ACCURACY_TARGET = 0.90`), never guaranteed, never fabricated, and never pursued by weakening reliability gates. |
+| 12. Real market-data training on Kaggle | **BLOCKED** | Intentionally blocked pending explicit user approval + legal/commercial licensing confirmation. |
+
+---
+
+## 2. Live Kaggle Cloud Smoke Test Evidence
+
+- **Kernel Ref:** `vidhucode/marketprism-synthetic-smoke-test` (Private, `kernelId: 154863655`, `versionNumber: 1`)
+- **Resources:** Free CPU quota, GPU disabled, TPU disabled, Internet disabled, zero datasets attached.
+- **Polling Transitions:** `running -> running -> running -> complete` (4 polls)
+- **Cloud Runtime:** Python `3.13.18` on `Linux-6.18.67+-x86_64-with-glibc2.39`, elapsed `11.262s`
+- **Pre-Installed Libraries Verified:** `xgboost: true`, `lightgbm: true`, `scikit-learn` (zero runtime pip installs required).
+- **Models Evaluated (9):** `ensemble`, `forest`, `frequency`, `lightgbm`, `linear_svm`, `logistic`, `persistence`, `sgd_log`, `xgboost`
+- **Split Sizes (Synthetic `n=460`, `1D`):** `train=162`, `prob_cal=40`, `cal=60`, `validation=61`, `test=82` (`82` independent origins)
+- **Scientific Safeguards Verified in Cloud:**
+  - `mode`: `"SYNTHETIC_SMOKE_TEST"`
+  - `real_market_data_used`: `false`
+  - `promoted`: `false`
+  - `small_cal_inf_guard_passed`: `true` (exact conformal returns `inf` when `ceil((n+1)*(1-alpha)) > n`)
+  - `abstained`: `true` (`baseline_not_beaten`, `low_confidence`, `synthetic_fixture_only`)
+  - `aurc_holdout`: `0.386179` (synthetic random walk — expected near chance; NOT market accuracy)
+  - `drift_z`: `1.103155`
+- **Artifacts Retrieved (allowlisted small files only):** `manifest.json`, `smoke_report.json` (`8,208` bytes), `marketprism-synthetic-smoke-test.log`
+- **Manifest Verification:** `verified: true` (SHA-256 prefix `1d1038aa...c3ec8673e` matched exact byte size and digest)
+
+---
+
+## 3. Real-World Bugs Caught & Fixed During Smoke Test
+
+1. **Kaggle v2 Title-to-Slug Resolution:** Pushing `id: vidhucode/marketprism-synthetic-smoke` with title `"MarketPrism Synthetic Smoke Test"` caused Kaggle to resolve the server slug to `vidhucode/marketprism-synthetic-smoke-test`. Fixed `push_kernel()` to parse the server-returned `ref` and aligned metadata `id`/`title` in both `smoke-test-metadata.json` and `kernel-metadata.template.json`.
+2. **Kaggle Automatic `.log` Artifact:** `kernels_output()` emits `<slug>.log` alongside user outputs. Added `.log` to `ALLOWED_ARTIFACT_EXTENSIONS` while keeping raw dataset extensions (`.csv`, `.zip`, `.parquet`, `.xlsx`, `.tsv`, `.gz`, `.tar`, `.feather`) strictly blocked.
+
+---
+
+## 4. Key Dataset Intelligence Highlights
+
+Full scoring lives in [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX.md). Key takeaways:
+
+- **Commercial Use:** **No** inspected Kaggle dataset is cleared for commercial redistribution or commercial MarketPrism production models.
+- **Explicitly Rejected / High-Risk:**
+  - `pratyushpuri/financial-news-market-events-dataset-2025` — explicitly **synthetic**.
+  - `debashis74017/algo-trading-data-nifty-100-data-with-indicators` — 4.13 GB unverified Google Drive scrape; *"RESEARCH PURPOSE ONLY"*; pre-computed indicators risk leakage; intraday stays disabled.
+  - `laveshjadon/news-nlp-features-dataset` — global pre-fit SVD leaks future distribution across chronological splits.
+  - `kalyan197/...` and `sukhmandeepsinghbrar/...` — Yahoo Finance provenance + static snapshot fundamentals cause look-ahead bias if joined historically.
+- **Top Non-Commercial Cloud Sandbox Candidate (if later approved):** `timontunes/nse-india-adjusted-equity-panel` (`CC BY-NC 4.0`, 2016–2026, split/bonus/dividend-adjusted, delisted stocks retained, point-in-time filing timestamps — still requires upstream provenance & cloud schema audit before use, and **strictly non-commercial**).
+- **Single-Stock Horizon Reality:** Even a 10-year daily panel (~2,500–2,600 sessions) supports structural minima for `1D` (`374`) and `5D` (`780`), **not** `20D` (`2,970`) or `60D` (`8,810`).
+
+---
+
+## 5. Exact Manual Approvals Required Before Real Market-Data Training
+
+1. Confirm whether **private, non-commercial sandbox benchmarking** on `timontunes/nse-india-adjusted-equity-panel` (and optionally `sudalairajkumar/nifty-indices-dataset`) is approved inside Kaggle Cloud only.
+2. Specify the exact cloud dataset slugs to attach and confirm license compliance for the intended use (academic/private research vs commercial startup).
+3. Explicitly authorize setting `ALLOW_REAL_MARKET_TRAINING=true` and `REAL_DATASET_LICENSE_APPROVED=true` (and implementing the dataset-specific cloud CSV loader) after cloud-only schema/missingness/leakage inspection.
+4. For **commercial production**, continue deferring real-data acquisition to an authorized licensed provider (e.g., Upstox integration stage + commercial vendor licensing).
+
+> Note on **90% accuracy target:** In noisy liquid equity markets, sustained out-of-sample 90% directional accuracy is extremely unlikely on raw daily returns. MarketPrism treats 90% strictly as an experimental research ceiling/target — promotion remains governed by genuine out-of-sample Brier/accuracy dominance over both naive baselines, calibrated uncertainty, >= 80% interval coverage, >= 30 independent holdout origins, and selective abstention.
