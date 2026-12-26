@@ -29,6 +29,13 @@ Leave the service-role key, provider credentials, hook configuration and real-tr
 - Confirm unauthenticated protected requests return 401 when private access is configured. In an isolated approved rate-limit window use a fresh test identity on a single replica. Request the read-only database monitor 60 times within one minute. The next request should return 429. Stop there and confirm recovery after 60 seconds. Do not load-test shared environments. Verify the distributed limit separately at ingress.
 - Check `/health` for liveness and `/ready` for readiness. With authentication check `/v1/monitor/database`, `/v1/monitor/automation` and `/v1/reliability/status`. Expect connected, verified migrations, DEMO labels and delivery disabled. Treat missing seed data, stale results or a failed readiness check as a release blocker. Never start a worker merely to obtain a green check.
 
+## Restore and privilege review
+
+1. Confirm the restored database is a separate isolated staging target. Keep the API, worker and notification schedules disconnected during recovery. Restore the approved role definitions before database objects. Retain the failed target unchanged for investigation.
+2. Compare migration checksums, the latest audit timestamp and per-table counts against the backup record. Use the restricted API login to rerun the verifier. It now checks table, ordered keys, sort direction and predicate for each monitoring index in migration 007. A matching name alone cannot pass. It also rejects inherited runtime roles, replication authority, schema creation, API access to audit rows and unauthorized contact-column privileges.
+3. Review grants to login roles separately. Confirm phone and verification fields are inaccessible, two independent test identities see only their own fixtures and anonymous requests cannot read private routes. Check that the API can append an audit event for each authorized staging request without reading audit history. Only an authorized reviewer may inspect the audit records.
+4. Repeat liveness, readiness and authenticated monitor checks. If anything differs, hold traffic, record redacted findings and revert routing to the last verified compatible environment after operator approval. Do not bypass the verifier by editing checksums or relaxing RLS.
+
 ## Hosted browser acceptance
 
 Wait for the approved HTTPS dashboard URL and browser-test permission. Use an isolated browser profile with synthetic inputs. Avoid network exports, persistent login, screenshots containing identifiers and real profile details. Repeat each row at 375, 768 and 1440 CSS pixels. Check keyboard focus, readable tables and absence of page overflow.

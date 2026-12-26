@@ -99,6 +99,14 @@ Before import, run `node tests/workflows.mjs` from backend. Require six OK resul
 - Monitor readiness failures, migration drift, authentication failures, rate limits, forecast age and unexpected delivery attempts. Use request IDs and aggregate counts. Exclude headers, user inputs and query strings.
 - On isolation failure, unexplained LIVE output, secret exposure or delivery activity, restrict ingress and suspend affected workers. Preserve redacted evidence, notify the authorized incident owner and rotate affected credentials. Return to the prior compatible image. If data recovery is required, reconcile an isolated restore before approved cutover. Do not overwrite the source. Repeat the staging acceptance checks before reopening traffic.
 
+### Release evidence before manual activation
+
+- [ ] Confirm the intended commit is on main, all GitHub Actions jobs passed and the intercepted dashboard suite completed. Record the build identity and rollback image.
+- [ ] Run the [staging restore and privilege review](HOSTED_VERIFICATION.md) with separate approval. Require a clean result, authorized two-user checks and a successful recovery drill before changing routing.
+- [ ] Record separate decisions for hosting, real training, data feeds and messaging. None follows automatically from a green build.
+
 ### Messaging sign-off
+
+**WhatsApp deferred.** Keep all workflows inactive, including when local previews succeed. Verify zero spend, disabled delivery, suppression after opt-out and per-user quotas. The mock retry limit allows at most three retries after the initial attempt. Verify one stable event key, a redacted failure result and no successful receipt after exhaustion. Real delivery still requires separate authorization and durable enforcement.
 
 Record a separate approval for each workspace and delivery channel. In a private inactive import, compare all 12 definitions with the checked-in files. Verify that a duplicate preview retains its key, revocation blocks both consent stores, retries stop at the configured bound and the audit trail contains no payload or contact details. Mock caps and retries do not provide durable distributed delivery. Keep schedules and external delivery off until the controls above have been independently verified.

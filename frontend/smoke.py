@@ -52,7 +52,13 @@ def respond(route):
             }
         )
     if path == "/v1/research/kaggle":
-        return route.fulfill(json={"data_status":"REAL_DATA_PENDING","training":"REAL_TRAINING_BLOCKED","abstained":True})
+        return route.fulfill(
+            json={
+                "data_status": "REAL_DATA_PENDING",
+                "training": "REAL_TRAINING_BLOCKED",
+                "abstained": True,
+            }
+        )
     if path == "/v1/accuracy":
         return route.fulfill(
             json={
@@ -75,7 +81,11 @@ def respond(route):
         elif route.request.method == "DELETE":
             watchlist_state.discard(isin)
         return route.fulfill(
-            json={"data_status": "HISTORICAL", "isin": isin, "watching": isin in watchlist_state}
+            json={
+                "data_status": "HISTORICAL",
+                "isin": isin,
+                "watching": isin in watchlist_state,
+            }
         )
     if path.endswith("/quant-analytics"):
         return route.fulfill(
@@ -85,16 +95,27 @@ def respond(route):
                 "source_timestamp": "2025-01-25",
                 "reference_price": 120.4,
                 "sample_size": 60,
-                "trend": {"wma20": 115.2, "adx14": {"adx": 27.4, "plus_di": 31.2, "minus_di": 12.1}},
+                "trend": {
+                    "wma20": 115.2,
+                    "adx14": {"adx": 27.4, "plus_di": 31.2, "minus_di": 12.1},
+                },
                 "momentum": {"roc10": 0.042, "stochastic14": {"k": 72.1, "d": 68.4}},
-                "volatility": {"annualized_volatility": 0.21, "downside_deviation_annual": 0.13},
+                "volatility": {
+                    "annualized_volatility": 0.21,
+                    "downside_deviation_annual": 0.13,
+                },
                 "volume": {"volume_sma20": 2100, "obv": 15400},
-                "structure": {"breakout20": {"state": "breakout", "volume_confirmed": True}},
+                "structure": {
+                    "breakout20": {"state": "breakout", "volume_confirmed": True}
+                },
                 "statistics": {
                     "sharpe": 1.12,
                     "sortino": 1.64,
                     "var95": {"var": 0.022, "expected_shortfall": 0.031},
-                    "assumptions": {"risk_free_annual": 0.06, "trading_days_per_year": 252},
+                    "assumptions": {
+                        "risk_free_annual": 0.06,
+                        "trading_days_per_year": 252,
+                    },
                 },
                 "monte_carlo20": {
                     "abstained": False,
@@ -138,13 +159,32 @@ def respond(route):
     if path == "/v1/notifications/preferences":
         if route.request.method == "PUT":
             payload = route.request.post_data_json
-            return route.fulfill(json={"data_status": "DEMO", "delivery_enabled": False, "whatsapp_enabled": False, **payload})
-        return route.fulfill(json={"data_status": "DEMO", "delivery_enabled": False, "whatsapp_enabled": False, "consent": False, "language": "english"})
+            return route.fulfill(
+                json={
+                    "data_status": "DEMO",
+                    "delivery_enabled": False,
+                    "whatsapp_enabled": False,
+                    **payload,
+                }
+            )
+        return route.fulfill(
+            json={
+                "data_status": "DEMO",
+                "delivery_enabled": False,
+                "whatsapp_enabled": False,
+                "consent": False,
+                "language": "english",
+            }
+        )
     if path == "/v1/notifications/unsubscribe":
-        return route.fulfill(json={"data_status": "DEMO", "consent": False, "delivery_enabled": False})
+        return route.fulfill(
+            json={"data_status": "DEMO", "consent": False, "delivery_enabled": False}
+        )
     if path == "/v1/private/notifications":
         payload = route.request.post_data_json
-        return route.fulfill(json={"data_status": "HISTORICAL", "consent": payload["consent"]})
+        return route.fulfill(
+            json={"data_status": "HISTORICAL", "consent": payload["consent"]}
+        )
     if path == "/v1/securities":
         return route.fulfill(
             json={
@@ -195,7 +235,9 @@ def respond(route):
                             - 2,
                             2,
                         ),
-                        "close": round(101 + i % 3 + i * (1.1 if is_peer else 0.85) - 1, 2),
+                        "close": round(
+                            101 + i % 3 + i * (1.1 if is_peer else 0.85) - 1, 2
+                        ),
                         "volume": 1000 + 100 * i,
                     }
                     for i in range(1, 25)
@@ -419,7 +461,11 @@ def respond(route):
                         "independent_origins": 34,
                         "abstained": True,
                         "reasons": ["baseline_not_beaten", "not_promoted"],
-                        "importance": {"rsi14": 0.45, "momentum20": 0.31, "volume_ratio": 0.19},
+                        "importance": {
+                            "rsi14": 0.45,
+                            "momentum20": 0.31,
+                            "volume_ratio": 0.19,
+                        },
                         "holdout": {
                             "xgboost": {
                                 "n": 34,
@@ -445,7 +491,11 @@ def respond(route):
                             },
                         },
                     },
-                    "60D": {"abstained": True, "selected": "logistic", "reasons": ["insufficient_independent_origins"]},
+                    "60D": {
+                        "abstained": True,
+                        "selected": "logistic",
+                        "reasons": ["insufficient_independent_origins"],
+                    },
                 },
             }
         )
@@ -528,8 +578,14 @@ def check_planning(page):
 
 
 if __name__ == "__main__":
+    import sys
+
+    from browser_states import check_states
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge", headless=True)
+        browser = p.chromium.launch(
+            channel="msedge" if sys.platform == "win32" else "chrome", headless=True
+        )
         page = browser.new_page(
             color_scheme="light", viewport={"width": 1440, "height": 960}
         )
@@ -569,11 +625,15 @@ if __name__ == "__main__":
         assert "5 sessions" in page.locator("#plot svg").get_attribute("aria-label")
         # Intraday controls remain disabled
         for tf in ("1m", "5m", "15m", "30m"):
-            assert page.locator(f"#intradayControls button[data-intraday='{tf}']").is_disabled()
+            assert page.locator(
+                f"#intradayControls button[data-intraday='{tf}']"
+            ).is_disabled()
         # Check responsive viewports
         for width in (1440, 768, 375):
             page.set_viewport_size({"width": width, "height": 850})
-            assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), width
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), (
+                width
+            )
             page.locator("#menu").click()
             if width < 1000:
                 page.locator("#nav").wait_for()
@@ -592,7 +652,7 @@ if __name__ == "__main__":
         # Verify ML dashboard full metrics & Hinglish abstention
         ml = page.locator("#mlDashboard")
         ml.get_by_text("Private Kaggle benchmark · REAL_DATA_PENDING").click()
-        ml.get_by_text("REAL_TRAINING_BLOCKED",exact=False).wait_for()
+        ml.get_by_text("REAL_TRAINING_BLOCKED", exact=False).wait_for()
         ml.get_by_text("Precision").first.wait_for()
         ml.get_by_text("RMSE").first.wait_for()
         ml.get_by_text("rsi14").wait_for()
@@ -606,7 +666,9 @@ if __name__ == "__main__":
         page.locator("#watchToggle").click()
         page.locator("#watchBody").get_by_text("fixture").wait_for()
         page.locator("#watchToggle").get_by_text("Saved in watchlist").wait_for()
-        page.locator("#watchBody").get_by_label("Notification language").select_option("hinglish")
+        page.locator("#watchBody").get_by_label("Notification language").select_option(
+            "hinglish"
+        )
         page.locator("#watchBody").get_by_text("mock_inactive", exact=False).wait_for()
         # Verify quant analytics & target-arrival panel
         qc = page.locator("#quantContent")
@@ -616,7 +678,9 @@ if __name__ == "__main__":
         qc.get_by_text("Estimate target arrival").click()
         qc.get_by_text("Empirical hit rate").wait_for()
         # Verify news/disclosures structured cards
-        page.locator("#filings").get_by_text("Board approves quarterly financial results").wait_for()
+        page.locator("#filings").get_by_text(
+            "Board approves quarterly financial results"
+        ).wait_for()
         page.locator("#filings").get_by_text("STALE").first.wait_for()
         # Existing Historical model comparison details check
         page.get_by_text("Historical model comparison").click()
@@ -650,15 +714,16 @@ if __name__ == "__main__":
         page.locator("[name=as_of]").fill("2025-01-02")
         page.get_by_text("Replay to date").click()
         page.get_by_text("Fixture · Historical replay").wait_for()
-        qc.get_by_text("Current forecasts and simulations",exact=False).wait_for()
-        assert not ml.get_by_text("Private Kaggle benchmark",exact=False).count()
-        assert not ml.get_by_text("daily-purged-v2",exact=False).count()
-        page.set_viewport_size({"width":768,"height":900})
+        qc.get_by_text("Current forecasts and simulations", exact=False).wait_for()
+        assert not ml.get_by_text("Private Kaggle benchmark", exact=False).count()
+        assert not ml.get_by_text("daily-purged-v2", exact=False).count()
+        page.set_viewport_size({"width": 768, "height": 900})
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
         page.set_viewport_size({"width": 375, "height": 800})
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
         # Capture screenshots in scratch folder if requested via env
         import os
+
         shot_dir = os.environ.get("SMOKE_SHOTS")
         if shot_dir:
             sd = Path(shot_dir)
@@ -673,5 +738,7 @@ if __name__ == "__main__":
             page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(sd / "mobile-light.png"), full_page=True)
         assert not errors, errors
+        for width in (375, 768, 1440):
+            check_states(browser, width, respond)
         browser.close()
         print("Dashboard smoke test passed")

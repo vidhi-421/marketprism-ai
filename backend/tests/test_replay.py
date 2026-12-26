@@ -179,6 +179,25 @@ def test_database(monkeypatch):
         with pytest.raises(ValueError, match="isolation policy"):
             verify_catalog(owner)
         owner.rollback()
+    for change, reason in [
+        ("grant marketprism_api to marketprism_worker", "Excess runtime"),
+        ("grant create on schema marketprism to marketprism_api", "Excess runtime"),
+        (
+            "grant select(phone_verified) on marketprism.notification_profiles to marketprism_api",
+            "Notification protection",
+        ),
+        (
+            "drop index marketprism.worker_runs_latest; create index worker_runs_latest on marketprism.worker_runs(finished_at asc)",
+            "index definition",
+        ),
+    ]:
+        with connect(url) as owner:
+            owner.execute(change)
+            owner.execute("set local role marketprism_api")
+            owner.execute("set transaction read only")
+            with pytest.raises(ValueError, match=reason):
+                verify_catalog(owner)
+            owner.rollback()
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(

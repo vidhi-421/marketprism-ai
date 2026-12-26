@@ -16,4 +16,12 @@ jobs:
         run: npm --prefix frontend test
       - name: Build frontend
         run: npm --prefix frontend run build
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify intercepted dashboard states in Chrome
+        timeout-minutes: 5
+        run: |
+          python -m pip install playwright==1.66.1
+          python frontend/smoke.py
 

@@ -19,6 +19,42 @@ def approved_target() -> bool:
     )
 
 
+def verify_indexes(db):
+    expected = {
+        "worker_runs_latest": ("worker_runs", ["finished_at"], [3], None),
+        "replay_bars_source_time": (
+            "price_bars",
+            ["source", "event_time"],
+            [0, 3],
+            "(adjusted = false)",
+        ),
+        "issued_by_model_horizon": (
+            "demo_predictions",
+            ["model_version", "horizon"],
+            [0, 0],
+            "(decision = 'issued'::text)",
+        ),
+    }
+    # indoption 3 denotes DESC NULLS FIRST for the btree defaults in 007.
+    indexes = db.execute(
+        """
+        select i.relname,t.relname,
+          array(select pg_get_indexdef(i.oid,k,true) from generate_series(1,x.indnkeyatts) k),
+          x.indoption::smallint[],pg_get_expr(x.indpred,t.oid)
+        from pg_index x join pg_class i on i.oid=x.indexrelid
+        join pg_class t on t.oid=x.indrelid join pg_am m on m.oid=i.relam
+        where i.relnamespace='marketprism'::regnamespace and i.relname::text=any(%s)
+          and x.indisvalid and x.indisready and m.amname='btree'
+    """,
+        (list(expected),),
+    ).fetchall()
+    if {
+        name: (table, keys, options, predicate)
+        for name, table, keys, options, predicate in indexes
+    } != expected:
+        raise ValueError("Monitoring index definition drift")
+
+
 def verify_catalog(db):
     from app.db.store import verify
 
@@ -27,10 +63,20 @@ def verify_catalog(db):
     if db.execute("select current_user").fetchone()[0] != "marketprism_api":
         raise ValueError("Restricted API role required")
     verify(db)
+    verify_indexes(db)
+    if db.execute("""
+        select exists(select from pg_auth_members m join pg_roles r on m.member=r.oid
+            where r.rolname in ('marketprism_api','marketprism_worker'))
+        or exists(select from pg_roles r cross join pg_namespace n
+            where r.rolname in ('marketprism_api','marketprism_worker','anon','authenticated')
+            and n.nspname in ('marketprism','marketprism_quant','marketprism_coverage','marketprism_funds')
+            and has_schema_privilege(r.oid,n.oid,'CREATE'))
+    """).fetchone()[0]:
+        raise ValueError("Excess runtime privileges")
     roles = db.execute("""
         select rolname from pg_roles
         where rolname in ('marketprism_api','marketprism_worker')
-        and not (rolcanlogin or rolsuper or rolbypassrls or rolcreaterole or rolcreatedb)
+        and not (rolreplication or rolcanlogin or rolsuper or rolbypassrls or rolcreaterole or rolcreatedb)
     """).fetchall()
     if len(roles) != 2:
         raise ValueError("Runtime role drift")
@@ -77,7 +123,11 @@ def verify_catalog(db):
     if not db.execute("""
         select has_column_privilege('marketprism_api','marketprism.notification_profiles','consent','UPDATE')
         and not has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_e164','SELECT')
-        and not has_table_privilege('marketprism_worker','marketprism.watchlists','SELECT')
+        and not has_any_column_privilege('marketprism_worker','marketprism.watchlists','SELECT')
+        and not has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_verified','SELECT,INSERT,UPDATE')
+        and not has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_e164','INSERT,UPDATE')
+        and has_table_privilege('marketprism_api','marketprism.audit_events','INSERT')
+        and not has_any_column_privilege('marketprism_api','marketprism.audit_events','SELECT')
         and exists (select from pg_trigger where tgrelid='marketprism.notification_receipts'::regclass
           and tgname='immutable_receipts' and tgenabled in ('O','A')
           and tgfoid='marketprism.deny_change()'::regprocedure)

@@ -35,6 +35,8 @@ Once authorized credentials and licensing permissions are provided:
 
 ## Final authorization gate
 
+**BLOCKED for this release.** Intercepted browser coverage, offline Kaggle tests and restored PostgreSQL fixtures provide no evidence of provider connectivity or entitlement. Do not enable the adapter during this verification cycle.
+
 No provider connection or credential change was made in this review. Wait for explicit authorization and documented market-data entitlements. Before release, check server-side OAuth and token rotation, read-only quote and candle scopes, bounded retries, freshness cutoffs, delayed labels and an offline fallback. Reject execution scopes. Validate the sandbox separately and retain historical and DEMO labels on fallback.
 
 ## Release decision

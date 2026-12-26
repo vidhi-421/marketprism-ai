@@ -215,6 +215,21 @@ def test_notifications_quiet_hours_hmac_and_fan_out():
     )
     with pytest.raises(ValueError):
         fan_out_event(event, [u_ok], MockWhatsAppTransport(live_enabled=True), set())
+    from unittest.mock import Mock
+
+    failing = Mock(live_enabled=False)
+    failing.send_template.side_effect = TimeoutError("private provider detail")
+    pending = set()
+    result = fan_out_event(
+        another, [u_ok], failing, pending, now=tomorrow, max_retries=3
+    )
+    assert result == [
+        {"status": "failed", "user_id": u_ok.user_id, "error": "mock_transport_failed"}
+    ]
+    assert failing.send_template.call_count == 4 and not pending
+    with pytest.raises(ValueError, match="retry bound"):
+        fan_out_event(another, [u_ok], failing, pending, now=tomorrow, max_retries=4)
+    assert failing.send_template.call_count == 4
     paid_event = event.model_copy(
         update={"event_id": "evt-paid", "estimated_cost_inr": 1.0}
     )

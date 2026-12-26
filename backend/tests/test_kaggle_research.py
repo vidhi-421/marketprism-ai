@@ -182,6 +182,16 @@ def test_offline_package_and_private_api(monkeypatch, tmp_path):
     subprocess.run(
         [sys.executable, "-I", str(script)], check=True, cwd=tmp_path, timeout=60
     )
+    original = (tmp_path / "training_report.json").read_bytes()
+    path.write_bytes(path.read_bytes() + b"\n")
+    failed = subprocess.run(
+        [sys.executable, "-I", str(script)],
+        cwd=tmp_path,
+        timeout=60,
+        capture_output=True,
+    )
+    assert failed.returncode != 0 and b"Source version mismatch" in failed.stderr
+    assert (tmp_path / "training_report.json").read_bytes() == original
     report = json.loads((tmp_path / "training_report.json").read_text())
     assert report["status"] == "INSUFFICIENT_EVIDENCE"
     assert report["coverage"]["TEST"]["rows"] == 1

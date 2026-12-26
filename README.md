@@ -56,6 +56,10 @@ The [Kaggle operator guide](kaggle/README.md) covers the optional, CPU-only rese
 
 See the [readiness matrix](READINESS.md), [architecture and backtests](backend/ADVANCED.md) and [operator checklist](DEPLOYMENT.md). Private historical results, the synthetic DEMO ledger and the optional Kaggle benchmark have separate sources. Changing the ML horizon switches the historical evaluation series. Historical replay hides current predictions and simulations. The API never starts training or delivery from this view.
 
+## Offline dashboard verification
+
+Run `npm --prefix frontend test` and `npm --prefix frontend run build`. In a Python environment with Playwright 1.66.1 and installed Edge on Windows or Chrome on Linux, run `python frontend/smoke.py`. The browser loads the built site through local request interception. No hosted URL, account or data feed is needed. The [browser matrix](READINESS.md) covers four horizons at three viewport widths. Hosted sign-off remains separate.
+
 ## Approval-gated release review
 
 Use the [readiness matrix](READINESS.md) for the latest local evidence and the [staging procedure](HOSTED_VERIFICATION.md) for the separate hosted sign-off. The staging verifier is read-only and requires an explicitly approved project. Deployment, benchmark training, live quotes and delivery each require independent authorization.

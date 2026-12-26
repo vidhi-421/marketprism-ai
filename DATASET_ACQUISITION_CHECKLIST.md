@@ -94,6 +94,8 @@ python -m app.workers.intelligence evaluate --series NSE:INE002A01018
 
 ## Release review of benchmark inputs
 
+- [ ] Independently verify the exact downloaded bytes inside the private kernel against the approved digest. On mismatch, quarantine the job, preserve the previous report and obtain a new reviewed version. Do not automatically repin the changed file.
+
 - [ ] Compare the canonical calendar digest and count with an independent record from the authorized exchange calendar. Include holidays and special sessions. Pin the full interval width before inspecting the holdout.
 - [ ] Match the exact slug, version, input digest, research permission and selected instrument. Verify the first and last sessions and every missing session by identity. Confirm duplicate, OHLC, adjustment and publication-time checks on the actual file.
 - [ ] If either approval flag is absent, record REAL_TRAINING_BLOCKED. Leave every real metric unreported. Never use a synthetic benchmark to fill the gap.

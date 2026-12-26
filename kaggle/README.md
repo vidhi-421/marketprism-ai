@@ -43,6 +43,10 @@ The current run is REAL_TRAINING_BLOCKED. Neither approval was active. No new da
 
 After a permitted run, compare the report digest, selected security, version, calendar coverage and approval record. Inspect validation and holdout separately for 1D, 5D, 20D and 60D. Record missing or withheld horizons explicitly. The dashboard reads the checkpoint on private sign-in or refresh. A missing file, failed digest or unexpected model version produces REAL_DATA_PENDING. A blocked or partial validation report has no model performance to publish.
 
+## Offline regression checks
+
+From backend run `python -m pytest -q tests/test_kaggle_cloud.py tests/test_kaggle_research.py`. These tests simulate private submission, bounded polling and verified retrieval. They also change a fixture file after pinning its digest and require the isolated runner to fail before replacing the last report. No real dataset is mounted. This validates the code path only. With either approval absent the real job remains REAL_TRAINING_BLOCKED.
+
 ## Calendar and report acceptance
 
 Supply sessions as strictly increasing, unique YYYY-MM-DD dates. The job rejects noncanonical, duplicate, out-of-order or future dates before submission. Prepare the calendar independently from the observations. An internally consistent file alone cannot establish exchange completeness.
