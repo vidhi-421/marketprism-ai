@@ -1,0 +1,258 @@
+"""Private offline evaluation. Never writes to the production forecast registry."""
+
+import json
+import os
+import re
+from datetime import date
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+
+from app.services import conformal as cf
+from app.services.history_pipeline import validate_calendar
+from app.services.quality import valid_isin
+from app.services.quant import HORIZONS, VERSION, experiment, matrix, readiness
+
+DATASETS = {
+    "timontunes/nse-india-adjusted-equity-panel": "CC BY-NC 4.0",
+    "sudalairajkumar/nifty-indices-dataset": "CC BY-SA 4.0",
+}
+FLAGS = ("ALLOW_REAL_MARKET_TRAINING", "REAL_DATASET_LICENSE_APPROVED")
+
+
+def approved():
+    return all(os.getenv(k) == "true" for k in FLAGS)
+
+
+def session(value) -> date:
+    if isinstance(value, str) and not re.fullmatch(
+        r"(?:[0-9]{2}-[0-9]{2}-[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ].+)?)", value
+    ):
+        raise ValueError("Ambiguous date")
+    if isinstance(value, (int, float)):
+        raise ValueError("Ambiguous numeric date")
+    t = (
+        pd.to_datetime(value, format="%d-%m-%Y")
+        if re.fullmatch(r"[0-9]{2}-[0-9]{2}-[0-9]{4}", str(value))
+        else pd.Timestamp(value)
+    )
+    if pd.isna(t):
+        raise ValueError("Missing date")
+    return date.fromisoformat(
+        (t.tz_convert("Asia/Kolkata") if t.tzinfo else t).date().isoformat()
+    )
+
+
+def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
+    if (
+        slug not in DATASETS
+        or not calendar
+        or as_of > date.today()
+        or max(calendar) > as_of
+    ):
+        raise ValueError("Unverified dataset or calendar")
+    names = {
+        "tradedate": "date",
+        "tradingdate": "date",
+        "timestamp": "date",
+        "ticker": "symbol",
+        "indexname": "symbol",
+        "shares traded": "volume",
+        "sharestraded": "volume",
+        "tottrdqty": "volume",
+        "availableat": "available",
+        "knownon": "available",
+        "adjustmentverified": "adjusted",
+    }
+    columns = [re.sub("[ _-]", "", str(k).lower()) for k in frame.columns]
+    frame = frame.copy()
+    frame.columns = [names.get(k, k) for k in columns]
+    if len(set(frame.columns)) != len(columns) or frame.empty:
+        raise ValueError("Ambiguous or empty input")
+    if index and slug.startswith("sudalairajkumar/") and "symbol" not in frame:
+        frame["symbol"] = index
+    required = {"open", "high", "low", "close", "volume", "date"}
+    if not required.issubset(frame) or not {"symbol", "isin"}.intersection(
+        frame.columns
+    ):
+        raise ValueError("Missing OHLCV or identity")
+    proof = {"available", "adjusted"}.issubset(frame)
+    columns_mapped = list(frame.columns)
+    groups = {}
+    symbols = {}
+    ids = {}
+    for values in frame.itertuples(index=False, name=None):
+        record = dict(zip(columns_mapped, values))
+        if any(
+            str(record.get(k, "")).strip().lower() in {"demo", "synthetic", "true", "1"}
+            for k in ("synthetic", "issynthetic", "datastatus", "source")
+        ):
+            raise ValueError("Synthetic observations prohibited")
+        day = session(record["date"])
+        if (
+            day > as_of
+            or day not in calendar
+            or ("available" in record and session(record["available"]) != day)
+        ):
+            raise ValueError("Future or unexpected observation")
+        symbol = str(record.get("symbol", record.get("isin"))).strip().upper()
+        isin = str(record.get("isin", "")).strip().upper()
+        if (
+            not re.fullmatch(r"[A-Z0-9][A-Z0-9 &./_-]{0,79}", symbol)
+            or symbol in ("NAN", "NONE", "NULL")
+            or "DEMO" in symbol
+        ):
+            raise ValueError("Invalid identity")
+        if "isin" in record and (not isin.startswith("IN") or not valid_isin(isin)):
+            raise ValueError("Invalid ISIN")
+        if isin and (
+            symbols.setdefault(symbol, isin) != isin
+            or ids.setdefault(isin, symbol) != symbol
+        ):
+            raise ValueError("Inconsistent identity")
+        if str(record.get("adjusted", "")).lower() not in ("1", "true", "verified"):
+            proof = False
+        raw = {k: float(record[k]) for k in required - {"date"}}
+        if (
+            not all(np.isfinite(v) and v > 0 for v in raw.values())
+            or not raw["volume"].is_integer()
+            or not raw["low"]
+            <= min(raw["open"], raw["close"])
+            <= max(raw["open"], raw["close"])
+            <= raw["high"]
+        ):
+            raise ValueError("Invalid OHLCV")
+        sector = float(record["sectorindex"]) if "sectorindex" in record else None
+        if sector is not None and not (np.isfinite(sector) and sector > 0):
+            raise ValueError("Invalid sector index")
+        rows = groups.setdefault(isin or symbol, {})
+        if day in rows:
+            raise ValueError("Duplicate observation")
+        rows[day] = (SimpleNamespace(**raw), sector)
+    coverage = {}
+    for key, rows in sorted(groups.items()):
+        days = sorted(rows)
+        audit = validate_calendar(days, calendar)
+        missing = len(audit["missing_sessions"])
+        coverage[key] = dict(
+            first=str(days[0]), last=str(days[-1]), rows=len(days), missing=missing
+        )
+        if any(
+            abs(rows[b][0].close / rows[a][0].close - 1) > 0.30
+            for a, b in zip(days, days[1:])
+        ):
+            proof = False
+        if missing or audit["max_gap_days"] > 5:
+            proof = False
+    return groups, dict(
+        status="PASS" if proof else "PARTIAL",
+        coverage=coverage,
+        rows=len(frame),
+        warnings=[
+            "Survivorship and issuer adjustments require independent verification"
+        ],
+    )
+
+
+def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
+    from sklearn.linear_model import QuantileRegressor
+
+    key = report["selected"]
+    pred = expected[key]
+    actual = y[test]
+    for k, p in probs.items():
+        report["holdout"][k]["ece"] = cf.compute_classification_report(
+            actual > 0, p[test]
+        )["ece"]
+    report["risk_coverage"] = cf.risk_coverage_curve(actual > 0, probs[key][test])
+    residual = abs(y[cal] - pred[cal])
+    q = cf.weighted_conformal_quantile(residual)
+    split = cf.split_conformal_fit(y[cal], pred[cal])
+    aci = cf.adaptive_conformal_sequence(actual, pred[test], residual, horizon=h)
+    intervals = {
+        "split": cf.split_conformal_predict(split, pred[test]),
+        "weighted": (pred[test] - q, pred[test] + q),
+        "aci": (aci["lowers"], aci["uppers"]),
+    }
+    low, high = [
+        QuantileRegressor(quantile=a, alpha=0.05, solver="highs")
+        .fit(z[train], y[train])
+        .predict(z)
+        for a in (0.05, 0.95)
+    ]
+    if np.all(low <= high):
+        intervals["cqr"] = cf.cqr_predict(
+            cf.cqr_fit(y[cal], low[cal], high[cal]), low[test], high[test]
+        )
+    report["intervals"] = {}
+    for name, (lo, hi) in intervals.items():
+        lo, hi = np.asarray(lo), np.asarray(hi)
+        if not np.isfinite([lo, hi]).all() or np.any(hi < lo):
+            report["reasons"].append("insufficient_calibration")
+            continue
+        coverage = float(np.mean((lo <= actual) & (actual <= hi)))
+        report["intervals"][name] = dict(
+            coverage=coverage, width=float(np.mean(hi - lo))
+        )
+        if coverage < 0.8:
+            report["reasons"].append("poor_coverage_" + name)
+    if not np.isfinite(split["q_hat"]) or 2 * split["q_hat"] > width:
+        report["reasons"].append("interval_too_wide")
+    if report["holdout"][key]["ece"] > 0.1:
+        report["reasons"].append("calibration_error")
+    report["screened_fraction"] = float(
+        np.mean(np.maximum(probs[key][test], 1 - probs[key][test]) < 0.6)
+    )
+    if not report["reasons"]:
+        report["interval90"] = [
+            max(-1.0, float(pred[-1] - split["q_hat"])),
+            float(pred[-1] + split["q_hat"]),
+        ]
+
+
+def benchmark(rows, *, width=0.2):
+    if not approved() or not 0 < width <= 1:
+        raise PermissionError("REAL_TRAINING_BLOCKED")
+    bars, sector = zip(*(rows[d] for d in sorted(rows)))
+    counts = readiness(len(bars))
+    results = {}
+    for h in HORIZONS:
+        label = f"{h}D"
+        failed = dict(abstained=True, evidence="INSUFFICIENT_EVIDENCE", **counts[label])
+        if counts[label]["missing_fit"]:
+            results[label] = dict(failed, reasons=["missing_fit_history"])
+            continue
+        try:
+            names, x = matrix(bars, sector if all(sector) else None)
+            prices = np.array([b.close for b in bars])[-len(x) :]
+            report, _ = experiment(
+                x, prices, names, h, diagnostics=lambda *a: diagnostics(*a, width=width)
+            )
+            start, end = report["split_bounds"]["test"]
+            observed = prices[start : end + h + 1]
+            report["holdout_asset_max_drawdown"] = float(
+                np.min(observed / np.maximum.accumulate(observed) - 1)
+            )
+            if report["reasons"] or counts[label]["missing_evidence"]:
+                if counts[label]["missing_evidence"]:
+                    report["reasons"].append("missing_evidence_history")
+                report.update(failed)
+                for name in (
+                    "interval90",
+                    "confidence",
+                    "probability_up",
+                    "uncertainty",
+                    "expected_return",
+                    "downside",
+                ):
+                    report.pop(name, None)
+            json.dumps(report, allow_nan=False)
+            results[label] = report
+        except (ValueError, ArithmeticError):
+            results[label] = dict(failed, reasons=["invalid_or_insufficient_evidence"])
+    return dict(
+        model_version=VERSION,
+        horizons=results,
+        abstention_rate=sum(r["abstained"] for r in results.values()) / len(results),
+    )

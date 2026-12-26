@@ -1,0 +1,217 @@
+import hashlib
+import json
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from app.services.kaggle_research import DATASETS, FLAGS, benchmark, normalize
+from app.workers import kaggle_cloud as cloud
+from app.workers import kaggle_job as job
+
+slug = next(iter(DATASETS))
+day = date(2020, 1, 1)
+
+
+def data(n):
+    rng = np.random.default_rng(421)
+    prices = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    return pd.DataFrame(
+        [
+            dict(
+                date=str(day + timedelta(days=i)),
+                symbol="TEST",
+                open=p,
+                high=p + 1,
+                low=p - 1,
+                close=p,
+                volume=100,
+                available_at=str(day + timedelta(days=i)),
+                adjusted=True,
+            )
+            for i, p in enumerate(prices)
+        ]
+    )
+
+
+def audit(df):
+    return normalize(
+        df, slug, {day + timedelta(days=i) for i in range(len(df))}, date.today()
+    )
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("low", 500),
+        ("date", "2050-01-02"),
+        ("available_at", "2021-01-01"),
+        ("volume", 0),
+        ("close", -1),
+        ("date", "2020-01-02"),
+    ],
+)
+def test_bad_rows(key, value):
+    df = data(4)
+    df.loc[0, key] = value
+    with pytest.raises(ValueError):
+        audit(df)
+
+
+def test_validation():
+    df = data(5)
+    with pytest.raises(ValueError):
+        audit(df.drop(columns=["open"]))
+    assert audit(df.drop(columns=["adjusted"]))[1]["status"] == "PARTIAL"
+    assert audit(df.iloc[::-1])[1]["status"] == "PASS"
+    assert (
+        normalize(
+            df.iloc[1:], slug, {day + timedelta(days=i) for i in range(5)}, date.today()
+        )[1]["coverage"]["TEST"]["missing"]
+        == 1
+    )
+
+
+def settings():
+    return dict(
+        slug=slug,
+        file="panel.csv",
+        sha256="0" * 64,
+        security="TEST",
+        sessions=[str(day)],
+        version=1,
+        license="APPROVED_PRIVATE_RESEARCH",
+    )
+
+
+def test_private_bundle(monkeypatch):
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    cfg = settings()
+    with pytest.raises(PermissionError):
+        job.bundle(cfg | dict(license="unclear"))
+    code = job.bundle(cfg)
+    compile(code, "private", "exec")
+    assert "KAGGLE_API_TOKEN=" not in code
+    for flag in FLAGS:
+        monkeypatch.delenv(flag)
+        with pytest.raises(PermissionError):
+            job.bundle(cfg)
+        monkeypatch.setenv(flag, "true")
+
+
+def test_fixture_only(monkeypatch):
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    groups, _ = audit(data(500))
+    report = benchmark(groups["TEST"], width=0.00001)
+    assert report["abstention_rate"] == 1 and len(report["horizons"]) == 4
+    daily = report["horizons"]["1D"]
+    assert "interval_too_wide" in daily["reasons"] and "interval90" not in daily
+    assert 0 <= daily["holdout"]["logistic"]["ece"] <= 1
+    assert -1 < daily["holdout_asset_max_drawdown"] <= 0
+    assert set(daily["intervals"]) == {"weighted", "aci", "cqr", "split"}
+    assert report["horizons"]["60D"]["missing_fit"] > 0
+
+
+def test_unverified_never_published(tmp_path):
+    report = b"{}"
+    manifest = json.dumps(
+        dict(
+            artifacts=[
+                dict(
+                    name="training_report.json",
+                    bytes=2,
+                    sha256=hashlib.sha256(b"no").hexdigest(),
+                )
+            ]
+        )
+    ).encode()
+
+    def download(ref, path):
+        from pathlib import Path
+
+        (Path(path) / "manifest.json").write_bytes(manifest)
+        (Path(path) / "training_report.json").write_bytes(report)
+
+    fake = SimpleNamespace(
+        kernels_list_files=lambda ref: [
+            dict(name="manifest.json", total_bytes=len(manifest)),
+            dict(name="training_report.json", total_bytes=2),
+        ],
+        kernels_output=download,
+    )
+    with pytest.raises(ValueError):
+        cloud.retrieve_artifacts("owner/job", tmp_path, api=fake)
+    assert not list(tmp_path.iterdir())
+    for name in ("bad.pkl", "../out.json", "secret.log", "x.exe.json"):
+        with pytest.raises(ValueError):
+            cloud._safe_filename(name)
+    status = cloud.wait_for_kernel(
+        "owner/job",
+        max_attempts=1,
+        api=SimpleNamespace(kernels_status=lambda ref: {"status": "incomplete"}),
+    )
+    assert status["status"] == "timeout"
+
+
+def test_offline_package_and_private_api(monkeypatch, tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from app.api.intelligence import kaggle_status
+
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    cfg = settings()
+    folder = tmp_path / slug.split("/")[1]
+    folder.mkdir()
+    path = folder / cfg["file"]
+    data(1).to_csv(path, index=False)
+    cfg["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    code = (
+        job.bundle(cfg)
+        .replace("/kaggle/input", tmp_path.as_posix())
+        .replace("/kaggle/working", tmp_path.as_posix())
+    )
+    script = tmp_path / "runner.py"
+    script.write_text(code, encoding="utf8")
+    subprocess.run(
+        [sys.executable, "-I", str(script)], check=True, cwd=tmp_path, timeout=60
+    )
+    report = json.loads((tmp_path / "training_report.json").read_text())
+    assert report["status"] == "INSUFFICIENT_EVIDENCE"
+    assert report["coverage"]["TEST"]["rows"] == 1
+    checkpoint = Path(tmp_path) / "state.json"
+    monkeypatch.setenv("KAGGLE_RESEARCH_STATE", str(checkpoint))
+    request = SimpleNamespace(state=SimpleNamespace(uid="tester"))
+    state = dict(
+        status="complete",
+        report=report,
+        report_digest=hashlib.sha256(
+            json.dumps(report, sort_keys=True).encode()
+        ).hexdigest(),
+    )
+    cloud.save_checkpoint(checkpoint, state)
+    assert kaggle_status(request)["data_status"] == "RESEARCH_ONLY"
+    report["rows"] = 123
+    cloud.save_checkpoint(checkpoint, state)
+    assert kaggle_status(request)["data_status"] == "REAL_DATA_PENDING"
+
+
+def test_synthetic_and_sector_leakage():
+    from app.services.quant import matrix, partitions
+
+    with pytest.raises(ValueError):
+        audit(data(2).assign(data_status="DEMO"))
+    groups, _ = audit(data(90).assign(sector_index=np.arange(90) + 10))
+    bars, sector = zip(*groups["TEST"].values())
+    names, x = matrix(bars, sector)
+    assert "relative_sector20" in names
+    np.testing.assert_array_equal(matrix(bars[:-10], sector[:-10])[1], x[:-10])
+    for h in (1, 5, 20, 60):
+        parts = partitions(2000, h)
+        assert all(a[-1] + h < b[0] for a, b in zip(parts, parts[1:]))

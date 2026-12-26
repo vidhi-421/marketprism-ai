@@ -256,9 +256,11 @@ def _cqr_bounds(z_tr: np.ndarray, y_tr: np.ndarray, z_cal: np.ndarray, y_cal: np
 def run_pipeline(output_dir: Path | None = None) -> dict:
     real_mode = _check_real_training_gate()
     if real_mode:
-        raise NotImplementedError(
-            "Cloud CSV loader intentionally deferred until explicit user approval "
-            "and dataset-specific schema/provenance verification."
+        from app.workers.kaggle_job import run_cloud
+
+        return run_cloud(
+            json.loads(os.environ["MARKETPRISM_RESEARCH_SPEC"]),
+            output_dir or Path("/kaggle/working"),
         )
 
     out_dir = output_dir or Path(os.environ.get("MARKETPRISM_OUT", "/kaggle/working"))
@@ -337,7 +339,9 @@ def run_pipeline(output_dir: Path | None = None) -> dict:
         "research_accuracy_target": RESEARCH_ACCURACY_TARGET,
         "minimum_evidence_sessions": {f"{k}D": v for k, v in MINIMUM_EVIDENCE.items()},
     }
-    ckpt_path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp = ckpt_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, ckpt_path)
 
     # Placeholder scientific note: Claude research branch absent on origin at build time
     report = {

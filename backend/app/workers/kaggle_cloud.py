@@ -14,15 +14,12 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
-ALLOWED_ARTIFACT_EXTENSIONS = frozenset(
-    {".json", ".txt", ".md", ".log", ".joblib", ".pkl", ".ubj"}
-)
+ALLOWED_ARTIFACT_EXTENSIONS = frozenset({".json"})
 BLOCKED_RAW_EXTENSIONS = frozenset(
     {".csv", ".zip", ".parquet", ".xlsx", ".xls", ".gz", ".tar", ".tsv", ".feather"}
 )
@@ -32,9 +29,9 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _lazy_api() -> Any:
-    from kaggle.api.kaggle_api_extended import KaggleApi
+    from importlib import import_module
 
-    api = KaggleApi()
+    api = import_module("kaggle.api.kaggle_api_extended").KaggleApi()
     api.authenticate()
     return api
 
@@ -52,6 +49,14 @@ def _safe_filename(name: str) -> str:
     ext = p.suffix.lower()
     if ext in BLOCKED_RAW_EXTENSIONS or ext not in ALLOWED_ARTIFACT_EXTENSIONS:
         raise ValueError(f"Disallowed artifact file type rejected: {name!r}")
+    if name not in {
+        "manifest.json",
+        "training_report.json",
+        "smoke_report.json",
+        "validation.json",
+        "report.json",
+    }:
+        raise ValueError("Disallowed artifact name")
     return p.name
 
 
@@ -89,6 +94,8 @@ def build_kernel_metadata(
     enable_internet: bool = False,
 ) -> dict[str, Any]:
     """Build strict private Kaggle kernel metadata (free quota defaults)."""
+    if enable_gpu:
+        raise ValueError("CPU only")
     if not is_private:
         raise ValueError("Only private Kaggle kernels are permitted.")
     if enable_internet:
@@ -119,15 +126,32 @@ def push_kernel(folder: Path, *, api: Any = None) -> dict[str, Any]:
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     if meta.get("is_private") is not True:
         raise ValueError("Refusing to push non-private Kaggle kernel.")
-    if meta.get("enable_internet") is True:
+    if any(
+        meta.get(k) is not False
+        for k in ("enable_internet", "enable_gpu", "enable_tpu")
+    ):
         raise ValueError("Refusing to push kernel with internet enabled.")
     kernel_ref = validate_kernel_ref(str(meta.get("id", "")))
     code_file = Path(folder) / str(meta.get("code_file", ""))
-    if not code_file.is_file():
+    if (
+        code_file.parent != Path(folder)
+        or code_file.is_symlink()
+        or code_file.suffix != ".py"
+        or not code_file.is_file()
+    ):
         raise FileNotFoundError(f"Missing kernel code file: {code_file}")
+    if meta.get("dataset_sources"):
+        from app.services.kaggle_research import DATASETS, approved
+
+        if (
+            not approved()
+            or len(meta["dataset_sources"]) != 1
+            or meta["dataset_sources"][0] not in DATASETS
+        ):
+            raise PermissionError("REAL_TRAINING_BLOCKED")
     client = api if api is not None else _lazy_api()
     resp = client.kernels_push(str(folder))
-    resolved_ref = kernel_ref
+    resolved_ref = None
     raw_ref = None
     if isinstance(resp, dict):
         raw_ref = resp.get("ref")
@@ -146,11 +170,12 @@ def push_kernel(folder: Path, *, api: Any = None) -> dict[str, Any]:
             cleaned = cleaned[len("code/") :]
         if _KERNEL_REF_RE.fullmatch(cleaned):
             resolved_ref = cleaned
+    if not resolved_ref or resolved_ref.split("/")[0] != kernel_ref.split("/")[0]:
+        raise ValueError("Missing or unexpected server reference")
     return {
         "kernel_ref": resolved_ref,
         "requested_ref": kernel_ref,
         "is_private": True,
-        "response": str(resp),
     }
 
 
@@ -164,7 +189,7 @@ def _extract_status(raw: Any) -> tuple[str, str]:
             raw, "failureMessage", ""
         )
     if hasattr(status, "name"):
-        status = status.name
+        status = getattr(status, "name", status)
     return str(status).strip().lower(), str(msg or "")
 
 
@@ -178,14 +203,33 @@ def wait_for_kernel(
 ) -> dict[str, Any]:
     """Poll Kaggle kernel status with bounded retries until terminal state."""
     ref = validate_kernel_ref(kernel_ref)
-    if max_attempts < 1:
+    if not 1 <= max_attempts <= 120 or not 0 <= poll_seconds <= 60:
         raise ValueError("max_attempts must be >= 1")
     client = api if api is not None else _lazy_api()
+    from queue import Empty, Queue
+    from threading import Thread
+
+    def probe(queue):
+        try:
+            queue.put(_extract_status(client.kernels_status(ref)))
+        except Exception:
+            queue.put(("error", "status unavailable"))
+
     history: list[str] = []
+    deadline = time.monotonic() + 600
     for attempt in range(1, max_attempts + 1):
-        status, failure_msg = _extract_status(client.kernels_status(ref))
+        queue: Queue = Queue(1)
+        Thread(target=probe, args=(queue,), daemon=True).start()
+        try:
+            status, failure_msg = queue.get(
+                timeout=min(30, max(0, deadline - time.monotonic()))
+            )
+        except Empty:
+            return dict(
+                kernel_ref=ref, status="timeout", attempts=attempt, history=history
+            )
         history.append(status)
-        if status.endswith("complete"):
+        if status.split(".")[-1] in ("complete", "kernel_worker_status_complete"):
             return {
                 "kernel_ref": ref,
                 "status": "complete",
@@ -201,7 +245,7 @@ def wait_for_kernel(
                 "history": history,
             }
         if attempt < max_attempts:
-            sleeper(poll_seconds)
+            sleeper(min(poll_seconds, max(0, deadline - time.monotonic())))
     return {
         "kernel_ref": ref,
         "status": "timeout",
@@ -222,6 +266,8 @@ def _verify_manifest(output_dir: Path) -> dict[str, Any]:
     verified_files: list[str] = []
     for entry in manifest.get("artifacts", []):
         name = _safe_filename(str(entry["name"]))
+        if name == "manifest.json" or name in verified_files:
+            raise ValueError("Duplicate or recursive artifact")
         expected_sha = str(entry["sha256"]).lower()
         expected_bytes = int(entry["bytes"])
         if not _SHA256_RE.fullmatch(expected_sha):
@@ -235,6 +281,8 @@ def _verify_manifest(output_dir: Path) -> dict[str, Any]:
         if _file_sha256(target) != expected_sha:
             raise ValueError(f"Artifact SHA-256 mismatch for {name!r}")
         verified_files.append(name)
+    if not verified_files:
+        raise ValueError("Empty manifest")
     return {"verified": True, "reason": None, "files": verified_files}
 
 
@@ -247,31 +295,52 @@ def retrieve_artifacts(
 ) -> dict[str, Any]:
     """Download ONLY small allowlisted kernel output artifacts and verify SHA-256."""
     ref = validate_kernel_ref(kernel_ref)
-    if max_bytes <= 0:
+    if not 0 < max_bytes <= DEFAULT_MAX_ARTIFACT_BYTES:
         raise ValueError("max_bytes must be positive")
     client = api if api is not None else _lazy_api()
 
     listed = client.kernels_list_files(ref)
+    if getattr(listed, "next_page_token", None):
+        raise ValueError("Unexpected additional outputs")
     files = getattr(listed, "files", listed) or []
+    names = set()
     total_bytes = 0
     for item in files:
         fname = item["name"] if isinstance(item, dict) else getattr(item, "name", "")
-        _safe_filename(str(fname))
+        name = _safe_filename(str(fname))
+        if name in names:
+            raise ValueError("Duplicate output")
+        names.add(name)
         raw_size = (
             item.get("total_bytes")
             if isinstance(item, dict)
             else getattr(item, "total_bytes", 0)
         )
+        if int(raw_size or 0) <= 0:
+            raise ValueError("Unknown output size")
         total_bytes += int(raw_size or 0)
         if total_bytes > max_bytes:
             raise ValueError(f"Kernel output exceeds max_bytes limit ({max_bytes}).")
 
+    if "manifest.json" not in names:
+        raise ValueError("Missing manifest")
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
     with tempfile.TemporaryDirectory() as td:
         staging = Path(td)
-        client.kernels_output(ref, path=str(staging))
+        import inspect
+
+        kwargs = {}
+        if "file_pattern" in inspect.signature(client.kernels_output).parameters:
+            kwargs = dict(
+                file_pattern=r"^(?:" + "|".join(map(re.escape, names)) + r")\Z",
+                page_token="",
+                quiet=True,
+            )
+        elif api is None or type(client).__module__.startswith("kaggle"):
+            raise ValueError("Filtered Kaggle SDK required")
+        client.kernels_output(ref, path=str(staging), **kwargs)
         running = 0
         for child in sorted(staging.iterdir()):
             if child.is_symlink() or not child.is_file():
@@ -282,10 +351,20 @@ def retrieve_artifacts(
                 raise ValueError(
                     f"Downloaded artifacts exceed max_bytes ({max_bytes})."
                 )
-            shutil.copyfile(child, out_path / safe)
+
             copied.append(safe)
 
-    manifest_check = _verify_manifest(out_path)
+        manifest_check = _verify_manifest(staging)
+        if (
+            not manifest_check["verified"]
+            or set(copied) != names
+            or names != set(manifest_check["files"]) | {"manifest.json"}
+        ):
+            raise ValueError("Manifest output mismatch")
+        for name in [*manifest_check["files"], "manifest.json"]:
+            with tempfile.NamedTemporaryFile(dir=out_path, delete=False) as tmp:
+                tmp.write((staging / name).read_bytes())
+            os.replace(tmp.name, out_path / name)
     return {
         "kernel_ref": ref,
         "retrieved_files": copied,

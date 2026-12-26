@@ -70,3 +70,7 @@
    - `laveshjadon/news-nlp-features-dataset` (global pre-fit SVD leaks future distribution).
    - `kalyan197/...` & `sukhmandeepsinghbrar/...` fundamental columns (snapshot ratios cause look-ahead bias if joined historically).
 4. **Horizon Coverage Reality Check:** Even 10-year datasets (~2,500–2,600 sessions) **cannot** satisfy MarketPrism's single-stock structural minimums for `20D` (`2,970` sessions) or `60D` (`8,810` sessions). Only `1D` (`374`) and `5D` (`780`) are structurally eligible without cross-sectional pooling research (which still counts correlated same-day observations once).
+
+## Private benchmark eligibility
+
+Only the timontunes adjusted NSE panel and sudalairajkumar Nifty indices above are candidates for the [gated loader](kaggle/README.md). Both remain RESEARCH_ONLY. The index CSV may use the reviewed filename stem for identity and Shares Traded for volume. An index is a separate series, never a substitute for an equity. Missing point-in-time or adjustment evidence yields PARTIAL. Actual schema, row counts and usable sessions remain unverified until a private run.

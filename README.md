@@ -47,3 +47,7 @@ For DEMO checks inspect /health, /ready, /v1/monitor/database, /v1/monitor/autom
 
 ## Hosted database verification
 The dedicated Supabase database passed client TLS and migration checks. Two one-shot DEMO runs retained 134 unique candles, two indicator rows and eight predictions. No outcomes were due. All five health and monitoring routes returned HTTP 200 through the local FastAPI test client backed by Supabase. No public deployment or recurring hosted schedule was started. The automation monitor reports stale more than three minutes after a one-shot run. See [deployment](DEPLOYMENT.md) for the replay procedure.
+
+## Private historical benchmark
+
+The [Kaggle operator guide](kaggle/README.md) covers the optional, CPU-only research job. Both approvals default off. The authenticated `GET /v1/research/kaggle` reads a private, checksum-checked checkpoint without triggering cloud work. Missing or invalid evidence returns `REAL_DATA_PENDING`. Historical results remain `RESEARCH_ONLY` and cannot replace DEMO or production forecasts.

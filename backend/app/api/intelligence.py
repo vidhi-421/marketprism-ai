@@ -96,3 +96,138 @@ def history(request: Request, scheme_id: SchemeID, scenario: Simulation):
         return unavailable(request, "Insufficient verified NAV history")
     request.state.chat_status = "HISTORICAL"
     return dict(abstained=False, **result)
+
+
+@router.get("/research/kaggle")
+def kaggle_status(request: Request):
+    """Read only the backend operator's verified checkpoint. No cloud calls."""
+    import hashlib
+    import json
+    import os
+    from datetime import date
+    from pathlib import Path
+
+    from app.services.kaggle_research import DATASETS, approved
+
+    require(request)
+    pending = dict(
+        data_status="REAL_DATA_PENDING",
+        training="REAL_TRAINING_BLOCKED" if not approved() else "PENDING",
+        abstained=True,
+        promoted=False,
+    )
+    path = Path(os.getenv("KAGGLE_RESEARCH_STATE", ""))
+    request.state.chat_status = pending["data_status"]
+    try:
+        if not path.is_file() or path.stat().st_size > 6000000:
+            return pending
+        state = json.loads(path.read_text(encoding="utf8"))
+        report = state["report"]
+        checksum = hashlib.sha256(
+            json.dumps(report, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
+        if (
+            state["status"] != "complete"
+            or checksum != state["report_digest"]
+            or report["promoted"] is not False
+            or report["license_status"] != "RESEARCH_ONLY"
+            or report["slug"] not in DATASETS
+            or report["license"] != DATASETS[report["slug"]]
+            or report["data_status"] != "RESEARCH_ONLY"
+            or report["source"] != "Kaggle"
+        ):
+            return pending
+        if (
+            report["status"] in ("PARTIAL", "BLOCKED")
+            and report["training"] == "REAL_TRAINING_BLOCKED"
+        ):
+            request.state.chat_status = "RESEARCH_ONLY"
+            return dict(
+                data_status="RESEARCH_ONLY",
+                abstained=True,
+                promoted=False,
+                reason="validation_incomplete",
+                **{
+                    k: report[k]
+                    for k in (
+                        "source",
+                        "slug",
+                        "version",
+                        "license_status",
+                        "status",
+                        "training",
+                        "received_timestamp",
+                    )
+                },
+            )
+        if report["training"] != "PRIVATE_BENCHMARK" or report["status"] not in (
+            "PASS",
+            "INSUFFICIENT_EVIDENCE",
+        ):
+            return pending
+        day = date.fromisoformat(report["source_timestamp"])
+        if day > today():
+            return pending
+        if (
+            set(report["horizons"]) != {"1D", "5D", "20D", "60D"}
+            or report["model_version"] != VERSION
+        ):
+            return pending
+        horizons = {}
+        for label, item in report["horizons"].items():
+            if not item["abstained"] and (
+                item["reasons"]
+                or item["evidence"] != "HISTORICAL_ONLY"
+                or report["status"] != "PASS"
+            ):
+                return pending
+            horizons[label] = {
+                k: item[k]
+                for k in (
+                    "selected",
+                    "evidence",
+                    "abstained",
+                    "reasons",
+                    "holdout",
+                    "holdout_asset_max_drawdown",
+                    "risk_coverage",
+                    "intervals",
+                    "missing_fit",
+                    "missing_evidence",
+                )
+                if k in item
+            }
+            if not item["abstained"]:
+                horizons[label].update(
+                    confidence=item["confidence"], interval90=item["interval90"]
+                )
+        result = {
+            k: report[k]
+            for k in (
+                "training",
+                "status",
+                "source",
+                "source_timestamp",
+                "slug",
+                "version",
+                "sha256",
+                "license",
+                "license_status",
+                "security",
+                "received_timestamp",
+                "rows",
+                "abstention_rate",
+            )
+        }
+        result.update(
+            data_status="RESEARCH_ONLY",
+            freshness_days=(today() - day).days,
+            model_version=report["model_version"],
+            abstained=True,
+            promoted=False,
+            horizons=horizons,
+        )
+        request.state.chat_status = "RESEARCH_ONLY"
+        return result
+    except (OSError, TypeError, ValueError, KeyError, AttributeError):
+        return pending

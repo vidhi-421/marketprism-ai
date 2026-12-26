@@ -78,3 +78,10 @@ python -m app.workers.intelligence evaluate --series NSE:INE002A01018
 - **CPU-only training (1 stock, 4 horizons, 4 models + ensemble)**: ~10–40 seconds on a modern laptop CPU (zero GPU required for tabular GBDT/linear/ARIMA/GARCH/conformal models).
 - **Disk for model artifacts**: ~1–3 MB per stock-origin (`QUANT_MODEL_DIR=.models` kept private outside public web root).
 
+
+## Manual approvals for a Kaggle benchmark
+
+- [ ] Verify private research rights, upstream restrictions, attribution and retention terms for the exact version. Record authorization outside Git. Leave both training flags off while unresolved.
+- [ ] Inspect the file inside Kaggle. Verify SHA-256, schema, exchange sessions, listing and delisting history, symbol changes, point-in-time availability and adjustment methodology. Reject retrospectively revised features unavailable at each origin.
+- [ ] Prepare the [private job specification](kaggle/README.md) with an independent calendar. Verify the account, offline CPU quota and private output directory. Never upload credentials or raw observations.
+- [ ] Enable the two flags only for the approved invocation. Review coverage, residual calibration, holdout and abstention reasons. Keep outputs outside the model registry. Commercial use needs separate rights.

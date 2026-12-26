@@ -83,7 +83,13 @@ Full scoring lives in [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX
 
 1. Confirm whether **private, non-commercial sandbox benchmarking** on `timontunes/nse-india-adjusted-equity-panel` (and optionally `sudalairajkumar/nifty-indices-dataset`) is approved inside Kaggle Cloud only.
 2. Specify the exact cloud dataset slugs to attach and confirm license compliance for the intended use (academic/private research vs commercial startup).
-3. Explicitly authorize setting `ALLOW_REAL_MARKET_TRAINING=true` and `REAL_DATASET_LICENSE_APPROVED=true` (and implementing the dataset-specific cloud CSV loader) after cloud-only schema/missingness/leakage inspection.
+3. Explicitly authorize setting `ALLOW_REAL_MARKET_TRAINING=true` and `REAL_DATASET_LICENSE_APPROVED=true` after cloud-only schema/missingness/leakage inspection.
 4. For **commercial production**, continue deferring real-data acquisition to an authorized licensed provider (e.g., Upstox integration stage + commercial vendor licensing).
 
 > Note on **90% accuracy target:** In noisy liquid equity markets, sustained out-of-sample 90% directional accuracy is extremely unlikely on raw daily returns. MarketPrism treats 90% strictly as an experimental research ceiling/target — promotion remains governed by genuine out-of-sample Brier/accuracy dominance over both naive baselines, calibrated uncertainty, >= 80% interval coverage, >= 30 independent holdout origins, and selective abstention.
+
+## Current benchmark stage
+
+The former loader prerequisite is implemented in [kaggle_job](backend/app/workers/kaggle_job.py). The earlier smoke results describe synthetic infrastructure only. The new stage is REAL_TRAINING_BLOCKED by default. No real coverage, accuracy, interval performance or abstention rate has been measured. Both candidate licenses remain RESEARCH_ONLY.
+
+The private worker records the operator-pinned version, verified input digest, validation status, security coverage and receipt time. Its local checkpoint records the resolved kernel reference, report digest, manifest and download time. The authenticated API exposes only research fields. The operator must protect the checkpoint directory from writes. Hashes detect corruption and do not authenticate a malicious writer. See the [operator guide](kaggle/README.md) and [approval checklist](DATASET_ACQUISITION_CHECKLIST.md).

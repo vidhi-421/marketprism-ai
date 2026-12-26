@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import UTC, date, datetime
 from pathlib import Path
 from time import sleep
@@ -80,7 +81,7 @@ def validate_calendar(
     observed_days: list[date], expected_days: set[date] | None = None
 ) -> dict:
     """Analyze session completeness, ordering, duplicates, and calendar gaps."""
-    duplicates = sorted({d for d in observed_days if observed_days.count(d) > 1})
+    duplicates = sorted(d for d, n in Counter(observed_days).items() if n > 1)
     unique_sorted = sorted(set(observed_days))
     unordered = observed_days != sorted(observed_days)
     max_gap = max(
@@ -187,12 +188,14 @@ def _parse_eod_row(
         day = _parse_session_date(ex.field(row, "TRADDT"))
         if day > cutoff:
             raise ValueError("future_session")
-        prices = ex.Prices(
-            open=ex.field(row, "OPNPRIC"),
-            high=ex.field(row, "HGHPRIC"),
-            low=ex.field(row, "LWPRIC"),
-            close=ex.field(row, "CLSPRIC"),
-            volume=ex.field(row, "TTLTRADGVOL"),
+        prices = ex.Prices.model_validate(
+            dict(
+                open=ex.field(row, "OPNPRIC"),
+                high=ex.field(row, "HGHPRIC"),
+                low=ex.field(row, "LWPRIC"),
+                close=ex.field(row, "CLSPRIC"),
+                volume=ex.field(row, "TTLTRADGVOL"),
+            )
         )
         if prices.volume <= 0:
             raise ValueError("non_positive_volume")
@@ -219,12 +222,14 @@ def _parse_eod_row(
         )
         if day > cutoff:
             raise ValueError("future_session")
-        prices = ex.Prices(
-            open=ex.field(row, "OPEN"),
-            high=ex.field(row, "HIGH"),
-            low=ex.field(row, "LOW"),
-            close=ex.field(row, "CLOSE"),
-            volume=ex.field(row, "TOTTRDQTY"),
+        prices = ex.Prices.model_validate(
+            dict(
+                open=ex.field(row, "OPEN"),
+                high=ex.field(row, "HIGH"),
+                low=ex.field(row, "LOW"),
+                close=ex.field(row, "CLOSE"),
+                volume=ex.field(row, "TOTTRDQTY"),
+            )
         )
         if prices.volume <= 0:
             raise ValueError("non_positive_volume")
@@ -251,12 +256,14 @@ def _parse_eod_row(
     day = _parse_session_date(raw_day)
     if day > cutoff:
         raise ValueError("future_session")
-    prices = ex.Prices(
-        open=ex.field(row, "OPEN"),
-        high=ex.field(row, "HIGH"),
-        low=ex.field(row, "LOW"),
-        close=ex.field(row, "CLOSE"),
-        volume=ex.field(row, "NO_OF_SHRS", "TTLTRADGVOL"),
+    prices = ex.Prices.model_validate(
+        dict(
+            open=ex.field(row, "OPEN"),
+            high=ex.field(row, "HIGH"),
+            low=ex.field(row, "LOW"),
+            close=ex.field(row, "CLOSE"),
+            volume=ex.field(row, "NO_OF_SHRS", "TTLTRADGVOL"),
+        )
     )
     if prices.volume <= 0:
         raise ValueError("non_positive_volume")

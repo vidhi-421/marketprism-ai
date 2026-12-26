@@ -150,20 +150,29 @@ def scores(actual, p, est, lo, hi):
 
 
 def models():
-    from lightgbm import LGBMClassifier
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
-    from xgboost import XGBClassifier
 
     opts: dict = dict(n_estimators=60, max_depth=4, random_state=SEED, n_jobs=1)
-    return dict(
+    options: dict = dict(
         logistic=LogisticRegression(max_iter=500, random_state=SEED),
         forest=RandomForestClassifier(**opts, min_samples_leaf=8),
-        xgboost=XGBClassifier(**opts, learning_rate=0.05),
-        lightgbm=LGBMClassifier(
-            **opts, verbosity=-1, deterministic=True, force_col_wise=True
-        ),
     )
+    try:
+        from xgboost import XGBClassifier
+
+        options["xgboost"] = XGBClassifier(**opts, learning_rate=0.05)
+    except ImportError:
+        pass
+    try:
+        from lightgbm import LGBMClassifier
+
+        options["lightgbm"] = LGBMClassifier(
+            **opts, verbosity=-1, deterministic=True, force_col_wise=True
+        )
+    except ImportError:
+        pass
+    return options
 
 
 def experiment(
@@ -173,6 +182,7 @@ def experiment(
     h: int,
     *,
     targets: np.ndarray | None = None,
+    diagnostics=None,
 ) -> tuple[dict, dict]:
     if (
         h not in HORIZONS
@@ -193,7 +203,6 @@ def experiment(
     for idx in (train, prob_cal, cal):
         if min(np.bincount(up[idx], minlength=2)) < 10:
             raise ValueError("Insufficient class support")
-    from lightgbm import LGBMClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
 
@@ -211,7 +220,7 @@ def experiment(
         model.fit(z[train], up[train])
         raw = (
             np.asarray(model.booster_.predict(z, num_threads=1)).reshape(-1, 1)
-            if isinstance(model, LGBMClassifier)
+            if key == "lightgbm"
             else np.asarray(model.predict_proba(z))[:, 1:2]
         )
         mapping = LogisticRegression(random_state=SEED).fit(raw[prob_cal], up[prob_cal])
@@ -285,7 +294,7 @@ def experiment(
         refit.fit(inputs[past], up[past])
         values = (
             np.asarray(refit.booster_.predict(inputs, num_threads=1)).reshape(-1, 1)
-            if isinstance(refit, LGBMClassifier)
+            if best == "lightgbm"
             else np.asarray(refit.predict_proba(inputs))[:, 1:2]
         )
         scale = LogisticRegression(random_state=SEED).fit(
@@ -351,4 +360,6 @@ def experiment(
         offsets=bounds[best],
         version=VERSION,
     )
+    if diagnostics is not None:
+        diagnostics(result, z, y, probability, expected, train, cal, test, h)
     return result, artifact
