@@ -90,3 +90,15 @@ Before import, run `node tests/workflows.mjs` from backend. Require six OK resul
 - Keep all 12 definitions inactive. Import privately and inspect manual previews without connection credentials. Confirm DEMO, false consent, sent and delivery flags, and zero spend.
 - Before any future implementation, obtain explicit authorization, opt-in records, verified recipients, approved templates and a reviewed signing configuration. Keep provider secrets server-side. A dry-run consent flag does not authorize delivery.
 - Require transactionally enforced per-user quotas and deduplication, retry limits, quiet hours, revocation, durable receipt audits and a tested global stop control. Current mock quota state is process-local. Do not activate from this release.
+
+## Production change record and incident response
+
+- Require a hosted HTTPS URL, named release owner, approved commit, tested restore, successful [staging record](HOSTED_VERIFICATION.md) and separate deployment authorization. Configure APP_ENV for production, server-only database and private identities, trusted CA and exact CORS origins. Remove staging approval variables. Disable external features by default. Use separate migration, API and worker logins.
+- For a fresh authorized environment, install core migrations, then runtime roles once. For optional modules install coverage before research, NSE and intelligence, then releases after intelligence. Install funds separately. Install notification profiles before notification_access.sql. Review each optional schema against the installed version. Never reapply role bootstrap or mark mismatched checksums as accepted.
+- Back up all installed schemas, including optional coverage, quant and funds schemas. The core-only example above does not cover extensions. Preserve role definitions separately under access controls. Rehearse recovery into a separate empty target with no outbound workers and compare the audit evidence before switching traffic.
+- Monitor readiness failures, migration drift, authentication failures, rate limits, forecast age and unexpected delivery attempts. Use request IDs and aggregate counts. Exclude headers, user inputs and query strings.
+- On isolation failure, unexplained LIVE output, secret exposure or delivery activity, restrict ingress and suspend affected workers. Preserve redacted evidence, notify the authorized incident owner and rotate affected credentials. Return to the prior compatible image. If data recovery is required, reconcile an isolated restore before approved cutover. Do not overwrite the source. Repeat the staging acceptance checks before reopening traffic.
+
+### Messaging sign-off
+
+Record a separate approval for each workspace and delivery channel. In a private inactive import, compare all 12 definitions with the checked-in files. Verify that a duplicate preview retains its key, revocation blocks both consent stores, retries stop at the configured bound and the audit trail contains no payload or contact details. Mock caps and retries do not provide durable distributed delivery. Keep schedules and external delivery off until the controls above have been independently verified.

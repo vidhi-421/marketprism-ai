@@ -1,24 +1,26 @@
 # MarketPrism verification matrix
 
+**75% checklist completion** (12 PASS, 1 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 284 backend tests and 18 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
 | Check | Result | Evidence or decision |
 |---|---|---|
 | Private identity and cache protection | PASS | Duplicate credential mappings fail closed. Versioned API responses use no-store. |
-| Database migrations and RLS | PASS | Disposable PostgreSQL, repeated core migration, checksum and index drift tests, optional notification grants and two-user isolation |
+| Database migrations and RLS | PASS | Disposable PostgreSQL, repeated core migration, checksum and index drift tests, optional notification grants, two-user isolation and rejection of policy and ledger privilege drift |
 | Backup and recovery | PASS | Local DEMO dump restored into a separate database with health and row-count checks |
 | Analytics and forecast expiry | PASS | Missing inputs and expired forecasts abstain. Freshness applies to both model and technical paths. |
 | Historical evaluation | PASS | Versioned outcome aggregation, per-horizon errors, purged splits and feature leakage tests |
-| Kaggle safety | PASS | Fixture-only validation, integrity checks and separate checkpoint display |
+| Kaggle safety | PASS | Fixture-only validation, ordered calendar and digest checks, mismatched report rejection and separate checkpoint display |
 | Risk, planning and funds | PASS | Deterministic calculation and abstention tests |
 | Provider privacy | PASS | Mocked explanation tests, optional external provider disabled by default |
-| Dashboard | PASS | Unit tests, build, intercepted Edge smoke at 375, 768 and 1440 pixels, historical replay isolation |
+| Dashboard | PASS | Unit tests and production build passed. Prior intercepted Edge checks at 375, 768 and 1440 pixels covered replay isolation. No browser session in this review. |
 | Workflow definitions | PASS | Six local previews and six inactive blueprints. Zero delivery and no external requests. |
 | Notification safety | PASS | Mock caps, scoped opt-out, duplicate rejection and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Complete screen and data-state combinations | PARTIAL | Representative fixtures tested. No exhaustive browser matrix with real feeds. |
 | Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Version, checksum, rights and calendar still require review. No measured performance or coverage. |
 | Live provider and WhatsApp | BLOCKED | Separate authorization required. No activation or external delivery. |
-| Hosted rollout and recovery | NOT TESTED | No hosted changes. Verify staging permissions, encrypted recovery, capacity and ingress controls before launch. |
+| Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
 For the exact commit's Docker, migration and CI outcomes see [GitHub Actions](https://github.com/vidhi-421/marketprism-ai/actions). See [deployment](DEPLOYMENT.md), [security](SECURITY.md), [model evaluation](backend/ADVANCED.md) and [research approvals](DATASET_ACQUISITION_CHECKLIST.md) for release steps.

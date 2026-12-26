@@ -36,3 +36,7 @@ Once authorized credentials and licensing permissions are provided:
 ## Final authorization gate
 
 No provider connection or credential change was made in this review. Wait for explicit authorization and documented market-data entitlements. Before release, check server-side OAuth and token rotation, read-only quote and candle scopes, bounded retries, freshness cutoffs, delayed labels and an offline fallback. Reject execution scopes. Validate the sandbox separately and retain historical and DEMO labels on fallback.
+
+## Release decision
+
+Deferred. A GitHub push or staging database approval grants no provider authorization. Record a separate approval, permitted instruments, data rights, sandbox scope, expiry and revocation owner before starting provider work. Keep the optional adapter inactive and provider secrets absent from the release review environment.

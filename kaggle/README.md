@@ -42,3 +42,9 @@ For each horizon purge overlapping labels between fit, probability calibration, 
 The current run is REAL_TRAINING_BLOCKED. Neither approval was active. No new dataset bytes or private kernel results were inspected. Keep both flags unset until the exact file passes the [approval checklist](../DATASET_ACQUISITION_CHECKLIST.md).
 
 After a permitted run, compare the report digest, selected security, version, calendar coverage and approval record. Inspect validation and holdout separately for 1D, 5D, 20D and 60D. Record missing or withheld horizons explicitly. The dashboard reads the checkpoint on private sign-in or refresh. A missing file, failed digest or unexpected model version produces REAL_DATA_PENDING. A blocked or partial validation report has no model performance to publish.
+
+## Calendar and report acceptance
+
+Supply sessions as strictly increasing, unique YYYY-MM-DD dates. The job rejects noncanonical, duplicate, out-of-order or future dates before submission. Prepare the calendar independently from the observations. An internally consistent file alone cannot establish exchange completeness.
+
+The private report includes calendar_sha256, calendar_sessions and interval_width_limit. The calendar digest covers ASCII dates separated by LF with a final LF. The downloader checks these values alongside the selected security, source, dataset, version, license tag and input hash. A mismatch prevents checkpoint publication. Preserve the prior approved checkpoint separately and review the private job before retrying. Older reports without these fields cannot satisfy the new download checks.

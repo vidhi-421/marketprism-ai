@@ -156,6 +156,29 @@ def test_database(monkeypatch):
         assert not db.execute(
             "select has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_e164','SELECT')"
         ).fetchone()[0]
+    from app.workers.verify_staging import verify_catalog
+
+    with restricted(url) as probe:
+        probe.execute("set transaction read only")
+        verify_catalog(probe)
+    with connect(url) as owner:
+        owner.execute(
+            "grant update on marketprism.demo_predictions to marketprism_worker"
+        )
+        owner.execute("set local role marketprism_api")
+        owner.execute("set transaction read only")
+        with pytest.raises(ValueError, match="Unsafe table access"):
+            verify_catalog(owner)
+        owner.rollback()
+    with connect(url) as owner:
+        owner.execute(
+            "alter policy own_watchlist on marketprism.watchlists using (true)"
+        )
+        owner.execute("set local role marketprism_api")
+        owner.execute("set transaction read only")
+        with pytest.raises(ValueError, match="isolation policy"):
+            verify_catalog(owner)
+        owner.rollback()
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(

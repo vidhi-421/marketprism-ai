@@ -23,3 +23,9 @@ All 18 internal tables have RLS enabled. Neither anon nor authenticated had sche
 - Validate role membership, forced user-table RLS and column privileges with two independent test identities. Apply the optional notification grants only after reviewing the [deployment checklist](DEPLOYMENT.md). A profile opt-out also revokes hook consent. Granting profile consent does not automatically authorize other channels.
 - Enforce shared rate limits at the trusted ingress before multi-instance deployment. In-process counters are per worker. Limit mock receipt payloads to 64 KiB. Keep Adaption disabled by default. Explanations use categorical inputs and approved bilingual copy, with no authority over calculations.
 - Rotate any credentials previously shared outside a protected secret manager. Verify recovery, redaction and denied anonymous access before hosting.
+
+## Approval boundaries
+
+The [staging verifier](HOSTED_VERIFICATION.md) requires a separately confirmed staging reference and rejects the existing MarketPrism project. The environment gate records operator intent. It cannot establish ownership by itself. Keep privileged login credentials out of its process. Catalog success covers the tested grants and policy predicates only. Check actual user isolation, inherited privileges, API access and log redaction separately.
+
+A repository push does not authorize database access, credential provisioning, a hosted browser session, model training, external messaging, live feeds or deployment.

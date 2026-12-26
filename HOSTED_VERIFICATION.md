@@ -1,0 +1,45 @@
+# Staging verification and release record
+
+**HOSTED_VERIFICATION_BLOCKED** for this review. No separately approved staging project, API origin or hosted dashboard URL was supplied. No hosted database was queried. Earlier hosted results in deployment notes are historical.
+
+## Before connecting
+
+1. Obtain explicit permission for the staging audit and identify a separate, operator-owned staging project. Verify its reference independently in the project console. Never use the existing MarketPrism production target or another application's project. Record the permitted actions and expiry. Read access does not authorize writes.
+2. Start a clean process without inherited production credentials. Supply the following only through protected environment settings. Never paste values into tickets, screenshots, command lines or Git.
+
+| Setting | Required state |
+|---|---|
+| APP_ENV | staging |
+| MARKETPRISM_STAGING_REF | Independently verified 20-character staging reference |
+| SUPABASE_URL, DATABASE_URL | Matching project HTTPS origin and port 5432 direct or session pool connection. Use the restricted API login for the audit. |
+| PGSSLROOTCERT | Approved CA file readable by the service. The SQL client enforces verify-full. |
+| PRIVATE_USERS | Separate test UUIDs with distinct bearer digests. No access tokens in the mapping. |
+| CORS_ORIGINS | Empty for same-origin or explicitly approved HTTPS origins without paths |
+| MARKET_DATA_PROVIDER | demo |
+| ALLOW_STAGING_VERIFICATION | Literal true for the approved read-only audit process only |
+
+Leave the service-role key, provider credentials, hook configuration and real-training flags unset. Keep external explanations disabled. Do not point TEST_DATABASE_URL at staging. Pytest requires disposable loopback databases and intentionally tests schema drift.
+
+## Database checks
+
+- On a pre-provisioned staging copy, from backend run `python -m app.workers.verify_staging`. The command has no migration or seeding path. Exit 2 blocks unapproved configuration. Exit 1 means configuration, connection or audit failure. Stop and review privately. Exit 0 confirms only the catalog checks. Clear the approval flag immediately.
+- The verifier checks core migration digests, indexes, immutable triggers, RLS, runtime role attributes, append-only grants, notification isolation predicates and restricted phone access. It requires the optional notification tables and grants. A PostgreSQL version that formats policy predicates differently requires manual review. Inspect inherited role memberships, schema usage, views and function privileges separately. Confirm no internal schema is exposed through the Data API.
+- If staging requires provisioning, obtain separate write approval. Follow [deployment order](DEPLOYMENT.md), starting with an encrypted backup and a restore rehearsal in an empty isolated database. Never install an optional schema twice. Compare restored migration hashes, source counts, latest ledger timestamps and RLS. Run the read-only audit again with the API login.
+- With two pre-provisioned synthetic identities and different watchlists, read `/v1/private/watchlist` and `/v1/notifications/preferences` in separate sessions. Compare with the expected fixtures. Neither response may contain the other identity's rows. Record only pass/fail and request IDs. Audit-generating API checks require approval for staging audit writes. An authorized reviewer should correlate each request ID with one scoped action and confirm that logs omit request bodies, tokens and financial fields.
+- Confirm unauthenticated protected requests return 401 when private access is configured. In an isolated approved rate-limit window use a fresh test identity on a single replica. Request the read-only database monitor 60 times within one minute. The next request should return 429. Stop there and confirm recovery after 60 seconds. Do not load-test shared environments. Verify the distributed limit separately at ingress.
+- Check `/health` for liveness and `/ready` for readiness. With authentication check `/v1/monitor/database`, `/v1/monitor/automation` and `/v1/reliability/status`. Expect connected, verified migrations, DEMO labels and delivery disabled. Treat missing seed data, stale results or a failed readiness check as a release blocker. Never start a worker merely to obtain a green check.
+
+## Hosted browser acceptance
+
+Wait for the approved HTTPS dashboard URL and browser-test permission. Use an isolated browser profile with synthetic inputs. Avoid network exports, persistent login, screenshots containing identifiers and real profile details. Repeat each row at 375, 768 and 1440 CSS pixels. Check keyboard focus, readable tables and absence of page overflow.
+
+| Screen | Expected evidence |
+|---|---|
+| Access and dashboard | Invalid login cannot read private data. Valid login shows the correct watchlist. Disconnect clears private views. |
+| Listing and stock research | Verify exchange, ISIN, candle cutoff, source and status. Synthetic fixtures must always show DEMO. |
+| ML and forecasts | Exercise 1D, 5D, 20D and 60D. Compare version, timestamp and metric horizon with the API. Withheld forecasts must have no direction or estimate. Check stale, REAL_DATA_PENDING and RESEARCH_ONLY separately. Replay hides current model results. |
+| Risk and planning | Use synthetic scenarios. Check allocation caps, unavailable Kelly evidence, impact amounts, disclaimers and English/Hinglish copy. Do not enable external AI. |
+| Mutual funds | Check scheme identity, plan, NAV date, missing-history abstention and comparisons. |
+| Failure handling | Simulate slow, empty, 401, 429 and 503 responses in the isolated browser only. Verify clear loading, empty and error text, recovery on refresh and no stale cross-user content. |
+
+Record commit, environment alias, viewport, screen, expected and observed result, timestamp and redacted request ID. Stop on isolation, freshness or provenance failure. Do not activate messaging, schedules, live providers or production hosting as part of verification.

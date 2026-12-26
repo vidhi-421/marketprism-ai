@@ -33,11 +33,23 @@ def spec(config) -> dict:
         raise PermissionError("REAL_TRAINING_BLOCKED")
     if not re.fullmatch("[A-Z0-9 &._-]{1,64}", config["security"]):
         raise ValueError("Invalid security")
-    if not 0 < float(config.get("width", 0.2)) <= 1:
+    if (
+        type(config.get("width", 0.2)) not in (float, int)
+        or not 0 < float(config.get("width", 0.2)) <= 1
+    ):
         raise ValueError("Invalid width")
-    days = sorted({date.fromisoformat(day).isoformat() for day in config["sessions"]})
-    if not days or len(days) > 30000:
+    days = config["sessions"]
+    if not isinstance(days, list) or not 1 <= len(days) <= 30000:
         raise ValueError("Missing or oversized calendar")
+    if (
+        not all(isinstance(day, str) for day in days)
+        or days != sorted(set(days))
+        or any(date.fromisoformat(d).isoformat() != d for d in days)
+        or date.fromisoformat(days[-1]) > datetime.now(UTC).date()
+    ):
+        raise ValueError(
+            "Expected ordered, distinct ISO sessions through the review date"
+        )
     return dict(
         slug=slug,
         file=name,
@@ -48,6 +60,12 @@ def spec(config) -> dict:
         sessions=days,
         width=float(config.get("width", 0.2)),
     )
+
+
+def calendar_digest(cfg):
+    return hashlib.sha256(
+        ("\n".join(cfg["sessions"]) + "\n").encode("ascii")
+    ).hexdigest()
 
 
 def run_cloud(config, output):
@@ -73,6 +91,9 @@ def run_cloud(config, output):
         data_status="RESEARCH_ONLY",
         promoted=False,
         sha256=cfg["sha256"],
+        calendar_sha256=calendar_digest(cfg),
+        calendar_sessions=len(cfg["sessions"]),
+        interval_width_limit=cfg["width"],
         received_timestamp=now.isoformat(),
         security=cfg["security"],
         training="REAL_TRAINING_BLOCKED",
@@ -198,6 +219,11 @@ def submit(config, owner, output, api=None):
                     report.get(k) != cfg[k]
                     for k in ("slug", "version", "sha256", "security")
                 )
+                or report.get("calendar_sha256") != calendar_digest(cfg)
+                or report.get("calendar_sessions") != len(cfg["sessions"])
+                or report.get("interval_width_limit") != cfg["width"]
+                or report.get("source") != "Kaggle"
+                or report.get("license") != DATASETS[cfg["slug"]]
                 or report.get("promoted") is not False
                 or report["license_status"] != "RESEARCH_ONLY"
             ):

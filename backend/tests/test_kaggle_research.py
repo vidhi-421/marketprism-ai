@@ -185,6 +185,11 @@ def test_offline_package_and_private_api(monkeypatch, tmp_path):
     report = json.loads((tmp_path / "training_report.json").read_text())
     assert report["status"] == "INSUFFICIENT_EVIDENCE"
     assert report["coverage"]["TEST"]["rows"] == 1
+    assert (
+        report["calendar_sha256"]
+        == hashlib.sha256((str(day) + "\n").encode()).hexdigest()
+    )
+    assert report["calendar_sessions"] == 1
     checkpoint = Path(tmp_path) / "state.json"
     monkeypatch.setenv("KAGGLE_RESEARCH_STATE", str(checkpoint))
     request = SimpleNamespace(state=SimpleNamespace(uid="tester"))
@@ -215,3 +220,51 @@ def test_synthetic_and_sector_leakage():
     for h in (1, 5, 20, 60):
         parts = partitions(2000, h)
         assert all(a[-1] + h < b[0] for a, b in zip(parts, parts[1:]))
+
+
+@pytest.mark.parametrize(
+    "sessions",
+    [
+        [],
+        ["2020-01-01", "2020-01-01"],
+        ["2020-01-02", "2020-01-01"],
+        ["2099-01-01"],
+        ["20200101"],
+    ],
+)
+def test_calendar_rejected_before_submission(monkeypatch, sessions):
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    with pytest.raises(ValueError):
+        job.spec(settings() | {"sessions": sessions})
+
+
+def test_reject_mismatched_calendar_on_download(monkeypatch, tmp_path):
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    cfg = settings()
+    fake = SimpleNamespace(
+        kernels_push=lambda folder: {"ref": "tester/verified"},
+        kernels_status=lambda ref: {"status": "complete"},
+    )
+
+    def retrieve(ref, folder, **kwargs):
+        cloud.save_checkpoint(
+            folder / "training_report.json",
+            dict(
+                **{k: cfg[k] for k in ("slug", "version", "sha256", "security")},
+                source="Kaggle",
+                license=DATASETS[slug],
+                license_status="RESEARCH_ONLY",
+                calendar_sha256=job.calendar_digest(cfg | {"sessions": ["2019-12-31"]}),
+                calendar_sessions=1,
+                interval_width_limit=0.2,
+                promoted=False,
+            ),
+        )
+
+    monkeypatch.setattr(cloud, "retrieve_artifacts", retrieve)
+    with pytest.raises(ValueError, match="Unexpected benchmark"):
+        job.submit(cfg, "tester", tmp_path, api=fake)
+    state = cloud.load_checkpoint(tmp_path / "state.json")
+    assert state["status"] == "pending" and "report" not in state

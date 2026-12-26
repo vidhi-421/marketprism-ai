@@ -91,3 +91,9 @@ python -m app.workers.intelligence evaluate --series NSE:INE002A01018
 - [ ] Record reviewer, scope, expiry, dataset slug, exact version and input SHA-256. Retain the upstream permission record and an independent calendar including exceptional sessions.
 - [ ] Confirm adjustment factors and publication timestamps for the selected history. Check inactive securities and exclusions. Reject inputs that cannot establish availability at each prediction origin.
 - [ ] After approval, reconcile output hashes, row counts and holdout dates with the private job. Record the decision for each horizon. Revoke temporary training flags after the job.
+
+## Release review of benchmark inputs
+
+- [ ] Compare the canonical calendar digest and count with an independent record from the authorized exchange calendar. Include holidays and special sessions. Pin the full interval width before inspecting the holdout.
+- [ ] Match the exact slug, version, input digest, research permission and selected instrument. Verify the first and last sessions and every missing session by identity. Confirm duplicate, OHLC, adjustment and publication-time checks on the actual file.
+- [ ] If either approval flag is absent, record REAL_TRAINING_BLOCKED. Leave every real metric unreported. Never use a synthetic benchmark to fill the gap.

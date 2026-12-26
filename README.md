@@ -55,3 +55,7 @@ The [Kaggle operator guide](kaggle/README.md) covers the optional, CPU-only rese
 ## Verification and release scope
 
 See the [readiness matrix](READINESS.md), [architecture and backtests](backend/ADVANCED.md) and [operator checklist](DEPLOYMENT.md). Private historical results, the synthetic DEMO ledger and the optional Kaggle benchmark have separate sources. Changing the ML horizon switches the historical evaluation series. Historical replay hides current predictions and simulations. The API never starts training or delivery from this view.
+
+## Approval-gated release review
+
+Use the [readiness matrix](READINESS.md) for the latest local evidence and the [staging procedure](HOSTED_VERIFICATION.md) for the separate hosted sign-off. The staging verifier is read-only and requires an explicitly approved project. Deployment, benchmark training, live quotes and delivery each require independent authorization.
