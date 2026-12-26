@@ -4,14 +4,19 @@ from __future__ import annotations
 
 from os import getenv
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictBool, field_validator
+from starlette.concurrency import run_in_threadpool
 
+from app.adapters import kapso
 from app.api.private import audit, revoke_notifications
 from app.api.routes import reply
 from app.db.store import connection
+from app.services import sandbox
+from app.services.coverage import require
 from app.services.notifications import (
     CATEGORIES,
     HHMM,
@@ -187,11 +192,7 @@ async def mock_webhook(request: Request):
     secret = getenv("WHATSAPP_VERIFY_TOKEN")
     if not secret:
         raise HTTPException(503, "Webhook signing secret not configured")
-    raw = bytearray()
-    async for chunk in request.stream():
-        if len(raw) + len(chunk) > 65536:
-            raise HTTPException(413, "Mock receipt too large")
-        raw.extend(chunk)
+    raw = await webhook_bytes(request)
     sig = request.headers.get("x-hub-signature-256") or request.headers.get(
         "x-kapso-signature"
     )
@@ -204,3 +205,55 @@ async def mock_webhook(request: Request):
         whatsapp_enabled=False,
         mode="mock_receipt_verified",
     )
+
+
+async def webhook_bytes(request: Request):
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 65536:
+            raise HTTPException(413, "Webhook too large")
+        raw.extend(chunk)
+    return bytes(raw)
+
+
+class SandboxTest(BaseModel, extra="forbid"):
+    event_id: UUID
+    category: Literal[
+        "morning_summary",
+        "evening_summary",
+        "news",
+        "weekly_report",
+        "monthly_summary",
+        "forecast_revision",
+    ]
+    confirm_sandbox: StrictBool = False
+
+
+@router.post("/sandbox")
+def sandbox_test(request: Request, body: SandboxTest):
+    require(request)
+    if not body.confirm_sandbox:
+        raise HTTPException(403, "Explicit sandbox confirmation required")
+    return sandbox.dispatch(request.state.uid, str(body.event_id), body.category)
+
+
+@router.get("/sandbox/{event_id}")
+def sandbox_status(request: Request, event_id: UUID):
+    require(request)
+    return sandbox.status(request.state.uid, str(event_id))
+
+
+@router.post("/webhook/kapso")
+async def kapso_webhook(request: Request):
+    if not kapso.configured() or not getenv("KAPSO_WEBHOOK_SECRET"):
+        raise HTTPException(503, "Kapso sandbox webhook disabled")
+    try:
+        events = kapso.normalize(
+            await webhook_bytes(request), request.headers.get("x-webhook-signature")
+        )
+    except PermissionError:
+        raise HTTPException(401, "Invalid webhook signature") from None
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise HTTPException(400, "Invalid webhook payload") from None
+    await run_in_threadpool(sandbox.receive, events)
+    return {"verified": True}

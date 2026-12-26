@@ -124,3 +124,15 @@ Record a separate approval for each workspace and delivery channel. In a private
 3. Run `python -m pytest tests/test_phase3.py tests/test_notifications_db.py` from backend with a disposable test database. A preview requires consent, a verified fixture recipient, matching template and category, explicit membership for watchlist events, available daily IST quota and a zero cost.
 4. Mock fan-out retries only timeouts and connection failures, with two retries by default and three maximum. Keep the same idempotency set across previews. Only a matching zero-cost mock receipt consumes quota. In-memory preview state is scoped to the caller and does not persist across restarts. Preview logs contain category, attempts and outcome counts only.
 5. Run `node tests/workflows.mjs` and `node tests/phase3_workflows.mjs` from backend. Keep all twelve definitions inactive. The six delivery previews must retain false consent, sent, WhatsApp and delivery flags. No external provider is contacted.
+
+## Database verification boundary
+
+Follow [installation order and manual recovery](backend/DATABASE.md) before
+testing any restored copy. Include optional schemas and restricted groups in
+the inventory. The application opens connections per context with a four-second
+connect timeout and five-second statement timeout. Use verify-full TLS and
+port 5432 for approved direct or session pool connections. Do not use transaction
+pooling. See [staging variables](HOSTED_VERIFICATION.md) for read-only checks.
+
+Keep 010_kapso_sandbox.sql and its role local. [Sandbox configuration](backend/WHATSAPP.md)
+is independent of deployment. Leave KAPSO_ENABLED=false and all delivery off.

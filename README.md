@@ -71,3 +71,10 @@ Run `npm --prefix frontend test` and `npm --prefix frontend run build`. In a Pyt
 ## Approval-gated release review
 
 Use the [readiness matrix](READINESS.md) for the latest local evidence and the [staging procedure](HOSTED_VERIFICATION.md) for the separate hosted sign-off. The staging verifier is read-only and requires an explicitly approved project. Deployment, benchmark training, live quotes and delivery each require independent authorization.
+
+## Local database and notification checks
+
+Use the [database inventory and recovery checklist](backend/DATABASE.md)
+for migration order, optional schemas and local restore tests. The
+[WhatsApp sandbox](backend/WHATSAPP.md) is an isolated, opt-in self-test.
+Mock remains the default. No workflow or hosted delivery is enabled.

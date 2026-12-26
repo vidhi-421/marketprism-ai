@@ -120,6 +120,28 @@ def revoke_consent(pref: NotificationPreference) -> NotificationPreference:
     return pref.model_copy(update={"consent": False})
 
 
+def blocked_reason(
+    sub: NotificationPreference, event: SharedEvent, clock: datetime, used: int
+):
+    """Shared sandbox and preview policy. Call again before a reserved send."""
+    if not sub.consent:
+        return "blocked_no_consent"
+    if not sub.phone_verified or not sub.phone_e164:
+        return "blocked_unverified_phone"
+    if event.category not in sub.categories:
+        return "skipped_category"
+    if (
+        event.category == "watchlist"
+        and (not event.isin or event.isin not in sub.watchlist_isins)
+    ) or (event.isin and sub.watchlist_isins and event.isin not in sub.watchlist_isins):
+        return "skipped_watchlist"
+    if is_quiet_hour(clock, sub.quiet_start_ist, sub.quiet_end_ist):
+        return "deferred_quiet_hours"
+    if used >= sub.daily_cap:
+        return "blocked_daily_cap"
+    return None
+
+
 def fan_out_event(
     event: SharedEvent,
     subscribers: list[NotificationPreference],
@@ -149,39 +171,22 @@ def fan_out_event(
         if key in seen_keys:
             outcomes.append(dict(user_id=sub.user_id, status="duplicate"))
             continue
-        if not sub.consent:
-            outcomes.append(dict(user_id=sub.user_id, status="blocked_no_consent"))
-            continue
-        if not sub.phone_verified or not sub.phone_e164:
+        quota = (
+            f"quota:{clock.astimezone(IST).date()}:{len(sub.user_id)}:{sub.user_id}:"
+        )
+        reason = blocked_reason(
+            sub, event, clock, sum(k.startswith(quota) for k in seen_keys)
+        )
+        if reason or not sub.phone_e164:
             outcomes.append(
-                dict(user_id=sub.user_id, status="blocked_unverified_phone")
+                dict(user_id=sub.user_id, status=reason or "blocked_unverified_phone")
             )
-            continue
-        if event.category not in sub.categories:
-            outcomes.append(dict(user_id=sub.user_id, status="skipped_category"))
-            continue
-        if (
-            event.category == "watchlist"
-            and (not event.isin or event.isin not in sub.watchlist_isins)
-        ) or (
-            event.isin and sub.watchlist_isins and event.isin not in sub.watchlist_isins
-        ):
-            outcomes.append(dict(user_id=sub.user_id, status="skipped_watchlist"))
-            continue
-        if is_quiet_hour(clock, sub.quiet_start_ist, sub.quiet_end_ist):
-            outcomes.append(dict(user_id=sub.user_id, status="deferred_quiet_hours"))
             continue
         if (
             event.estimated_cost_inr > sub.spend_limit_inr
             or spent + event.estimated_cost_inr > global_spend_limit_inr
         ):
             outcomes.append(dict(user_id=sub.user_id, status="blocked_spend_limit"))
-            continue
-        quota = (
-            f"quota:{clock.astimezone(IST).date()}:{len(sub.user_id)}:{sub.user_id}:"
-        )
-        if sum(k.startswith(quota) for k in seen_keys) >= sub.daily_cap:
-            outcomes.append(dict(user_id=sub.user_id, status="blocked_daily_cap"))
             continue
         body = event.hinglish_body if sub.language == "hinglish" else event.english_body
         receipt = None

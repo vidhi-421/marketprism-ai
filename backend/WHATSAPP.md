@@ -1,0 +1,47 @@
+# Local WhatsApp sandbox
+
+The default transport is mock. No scheduler or n8n workflow invokes the sandbox.
+The tests intercept HTTP and use synthetic profiles. They establish no external
+delivery. Actual [sandbox messages can consume credits](https://docs.kapso.ai/docs/whatsapp/meta-message-billing#sandbox-service-messages).
+Obtain separate approval for costs and a specific consenting recipient before testing.
+
+## Environment and access
+
+1. Use APP_ENV=development and a loopback DEMO database. Follow [database setup](DATABASE.md)
+   through 010, including notification access. Only an isolated trusted development
+   process should be able to SET ROLE marketprism_sandbox. Never grant that role
+   to hosted, public or client identities. Review verified recipient uniqueness
+   before installation. Use a dedicated test profile in PRIVATE_USERS.
+2. Keep WHATSAPP_PROVIDER=kapso, KAPSO_MODE=sandbox and KAPSO_ENABLED=false.
+   Inject KAPSO_API_KEY and the numeric KAPSO_PHONE_NUMBER_ID into the backend
+   process only. KAPSO_WEBHOOK_SECRET is separately required for inbound events.
+   Never put values in a browser, workflow, repository, command history or logs.
+3. Follow [sandbox enrollment](https://docs.kapso.ai/docs/how-to/whatsapp/use-sandbox-for-testing).
+   Independently verify phone ownership and record the verified E.164 number
+   in the local notification profile through a trusted operator. Obtain explicit
+   consent for the category and language. Respect the service window, IST quiet
+   hours and daily cap. Maintain a manual revocation channel if webhooks are offline.
+4. Only for a separately authorized test, enable KAPSO_ENABLED=true temporarily
+   in that process. The adapter verifies the [phone ID and sandbox mode](https://docs.kapso.ai/api/meta/whatsapp/phone-numbers/get-phone-number-details)
+   before a [text submission](https://docs.kapso.ai/api/meta/whatsapp/messages/send-a-message).
+   Disable immediately after the test. Missing configuration selects mock.
+   Network errors never become mock successes.
+
+## Verification
+
+With an authenticated private session, POST /v1/notifications/sandbox with a
+fresh event_id UUID, category (for example morning_summary) and confirm_sandbox
+set to true. There is no free-form destination or body. The fixed English or
+Hinglish DEMO text contains no signal. GET /v1/notifications/sandbox/{event_id}
+returns the user's own status. A mock_sent response is simulated. An accepted
+response awaits a signed delivered or read receipt. Reservations count against
+the daily limit. Reuse the event ID for deduplication. Never resend an unknown
+or stranded reserved event without reconciliation. Only bounded transient
+retries are allowed. The journal stores scoped hashes, statuses and timestamps.
+
+Outbound tests require no public hosting. Later, use a dedicated public HTTPS
+URL ending in /v1/notifications/webhook/kapso for [Meta-format forwarding](https://docs.kapso.ai/docs/platform/webhooks/overview).
+Preserve raw bytes and [X-Webhook-Signature](https://docs.kapso.ai/docs/platform/webhooks/security).
+Invalid signatures are rejected. Signed STOP messages revoke the matched
+verified user's consent. Check revocation and duplicate receipt handling before
+considering any further use. Production delivery is unsupported.

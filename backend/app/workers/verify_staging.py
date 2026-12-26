@@ -3,6 +3,7 @@
 import os
 import re
 
+from app.db.catalog import verify_storage
 from app.db.target import target
 
 
@@ -105,6 +106,7 @@ def verify_catalog(db):
     verify(db)
     verify_indexes(db)
     verify_quant_ledger(db)
+    verify_storage(db)
     if db.execute("""
         select exists(select from pg_auth_members m join pg_roles r on m.member=r.oid
             where r.rolname in ('marketprism_api','marketprism_worker'))
@@ -146,6 +148,10 @@ def verify_catalog(db):
         "notification_profiles": "own_notification_profile",
         "notification_receipts": "own_notification_receipt",
     }
+    if db.execute(
+        "select to_regclass('marketprism.kapso_events') is not null"
+    ).fetchone()[0]:
+        required["kapso_events"] = "own_kapso_events"
     policies = db.execute(
         """
         select c.relname,p.polname,p.polcmd,pg_get_expr(p.polqual,c.oid),pg_get_expr(p.polwithcheck,c.oid)

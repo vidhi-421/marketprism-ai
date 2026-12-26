@@ -60,3 +60,17 @@ unauthorized privilege checks separately. On an approved isolated restore compar
 per-version registry, outcome and release counts, timestamps and artifact digests
 with the signed backup. Verify that an empty release returns no numerical fields.
 The catalog verifier cannot prove restore success or hosted user isolation alone.
+
+## Local rehearsal evidence
+
+PASS on an isolated local cluster only. The restricted catalog checks ran
+against both the source and restored copy with 34 tables across four schemas.
+Checks include primary keys, expected references, validated constraints,
+index readiness, RLS, grants and integrity triggers. Optional local sandbox
+objects are checked when installed. Do not install them on staging.
+
+Hosted session pooling, two authenticated users, backup recovery time and
+hosted API behavior remain NOT TESTED. The verifier cannot prove restore
+success or user isolation through the deployed API. Use the separate
+[manual recovery checklist](backend/DATABASE.md#manual-recovery-checklist)
+under independent authorization.

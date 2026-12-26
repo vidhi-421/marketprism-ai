@@ -18,7 +18,7 @@ counts = {}
 lock = Lock()
 
 
-def authenticate(header, setting="PRIVATE_USERS"):
+def private_users(setting="PRIVATE_USERS"):
     try:
         users = json.loads(getenv(setting, "{}"))
         if not isinstance(users, dict) or not 1 <= len(users) <= 3:
@@ -37,6 +37,11 @@ def authenticate(header, setting="PRIVATE_USERS"):
             raise ValueError
     except (ValueError, TypeError):
         raise HTTPException(503, "Private access not configured") from None
+    return users
+
+
+def authenticate(header, setting="PRIVATE_USERS"):
+    users = private_users(setting)
     scheme, _, token = header.partition(" ")
     digest = sha256(token.encode()).hexdigest()
     if scheme.lower() == "bearer" and len(token) >= 32:
@@ -57,6 +62,9 @@ def throttle(uid, limit=60):
 
 def identify(request):
     path = request.url.path
+    if path == "/v1/notifications/webhook/kapso" and request.method == "POST":
+        # Only this signed receiver uses provider authentication instead of Bearer.
+        return
     if path.startswith("/v1/hooks/"):
         request.state.uid = authenticate(
             request.headers.get("authorization", ""), "HOOK_USERS"
