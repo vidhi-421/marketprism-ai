@@ -162,9 +162,24 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
     pred = expected[key]
     actual = y[test]
     for k, p in probs.items():
-        report["holdout"][k]["ece"] = cf.compute_classification_report(
-            actual > 0, p[test]
-        )["ece"]
+        metrics = cf.compute_classification_report(actual > 0, p[test])
+        for field in (
+            "ece",
+            "mce",
+            "reliability_bins",
+            "balanced_accuracy",
+            "accuracy_ci_iid",
+        ):
+            report["holdout"][k][field] = metrics[field]
+    # Contiguous blocks preserve short-range dependence from overlapping labels.
+    block = max(5, h)
+    report["holdout"][key]["accuracy_ci_block"] = (
+        cf.block_bootstrap_coverage_ci(
+            (probs[key][test] >= 0.5) == (actual > 0), block_size=block
+        )
+        if len(actual) >= 2 * block
+        else None
+    )
     report["risk_coverage"] = cf.risk_coverage_curve(actual > 0, probs[key][test])
     residual = abs(y[cal] - pred[cal])
     q = cf.weighted_conformal_quantile(residual)
@@ -193,7 +208,13 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
             continue
         coverage = float(np.mean((lo <= actual) & (actual <= hi)))
         report["intervals"][name] = dict(
-            coverage=coverage, width=float(np.mean(hi - lo))
+            coverage=coverage,
+            width=float(np.mean(hi - lo)),
+            coverage_ci_block=cf.block_bootstrap_coverage_ci(
+                (lo <= actual) & (actual <= hi), block_size=block
+            )
+            if len(actual) >= 2 * block
+            else None,
         )
         if coverage < 0.8:
             report["reasons"].append("poor_coverage_" + name)

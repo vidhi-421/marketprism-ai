@@ -47,7 +47,7 @@ def partial_publish_horizons(
         if horizon in {"1m", "5m", "15m", "30m"} and not intraday_enabled:
             withheld[horizon] = ["intraday_disabled_pending_authorized_data"]
             continue
-        if card.get("abstained", True):
+        if card.get("abstained") is not False or card.get("abstention_reasons"):
             withheld[horizon] = list(
                 card.get("abstention_reasons") or ["insufficient_evidence"]
             )
@@ -74,11 +74,20 @@ def run_post_upstox_pipeline(
     for step in POST_UPSTOX_STEPS:
         fn = handlers.get(step)
         if fn is None:
-            log.append(dict(step=step, status="skipped"))
-            continue
+            failures += 1
+            log.append(dict(step=step, status="failed", error="missing_handler"))
+            break
         try:
             out = fn(context)
-            context[step] = out if out is not None else {}
+            if (
+                not isinstance(out, dict)
+                or ("ok" not in out and "status" not in out)
+                or ("ok" in out and out["ok"] is not True and out["ok"] != step)
+                or str(out.get("status", "ok")).lower()
+                not in {"ok", "success", "passed", "pass", "completed"}
+            ):
+                raise ValueError("Stage did not complete")
+            context[step] = out
             log.append(dict(step=step, status="ok"))
         except Exception as exc:
             failures += 1
@@ -86,7 +95,7 @@ def run_post_upstox_pipeline(
                 dict(
                     step=step,
                     status="failed",
-                    error=f"{type(exc).__name__}: {str(exc)[:180]}",
+                    error=type(exc).__name__,
                 )
             )
             break

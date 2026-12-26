@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 285 backend tests and 18 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 294 backend tests and 18 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -10,7 +10,7 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Database migrations and RLS | PASS | Disposable PostgreSQL, repeated core migration, checksum and index drift tests, optional notification grants, two-user isolation and rejection of policy, index definition, role membership and column privilege drift |
 | Backup and recovery | PASS | Local DEMO dump restored into a separate database with health and row-count checks |
 | Analytics and forecast expiry | PASS | Missing inputs and expired forecasts abstain. Freshness applies to both model and technical paths. |
-| Historical evaluation | PASS | Versioned outcome aggregation, per-horizon errors, purged splits and feature leakage tests |
+| Historical evaluation | PASS | Purged folds, delayed feedback, finite calibration ranks, fractional tail losses, tied selective risk and fail-closed stage tests. See the [research matrix](docs/research/RESEARCH_IMPLEMENTATION_MATRIX.md) for scientific limits. |
 | Kaggle safety | PASS | Fixture-only validation, ordered calendar and digest checks, mismatched report rejection and separate checkpoint display |
 | Risk, planning and funds | PASS | Deterministic calculation and abstention tests |
 | Provider privacy | PASS | Mocked explanation tests, optional external provider disabled by default |

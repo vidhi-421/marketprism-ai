@@ -210,15 +210,20 @@ def var_and_es(returns: list[float], confidence: float = 0.95) -> dict | None:
     if len(returns) < 5 or not 0.5 < confidence < 1.0:
         return None
     arr = np.asarray(returns, dtype=float)
-    quantile = float(np.quantile(arr, 1.0 - confidence))
-    tail = arr[arr <= quantile]
-    es = float(tail.mean()) if len(tail) else quantile
+    if arr.ndim != 1 or not np.isfinite(arr).all():
+        return None
+    losses = -arr
+    v = float(np.quantile(losses, confidence, method="inverted_cdf"))
+    # Integrate exactly the upper 1-c probability mass, including fractional ties.
+    es = v + float(np.maximum(losses - v, 0).mean()) / (1 - confidence)
     return dict(
         confidence=confidence,
         convention="positive_loss_fraction",
-        tail_return_quantile=quantile,
-        var=max(0.0, -quantile),
-        expected_shortfall=max(0.0, -es),
+        tail_return_quantile=-v,
+        signed_var=v,
+        signed_expected_shortfall=es,
+        var=max(0.0, v),
+        expected_shortfall=max(0.0, es),
         samples=len(arr),
     )
 

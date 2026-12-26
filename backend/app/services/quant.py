@@ -284,7 +284,7 @@ def experiment(
             folds.append(dict(abstained=True))
             continue
         past, fold_cal = calibration_split(past, h)
-        if min(np.bincount(up[fold_cal], minlength=2)) < 10:
+        if any(min(np.bincount(up[idx], minlength=2)) < 10 for idx in (past, fold_cal)):
             reasons.append("sparse_walk_forward_fold")
             folds.append(dict(abstained=True))
             continue

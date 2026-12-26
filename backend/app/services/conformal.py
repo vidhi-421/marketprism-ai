@@ -25,7 +25,7 @@ def _finite_sample_quantile(scores: np.ndarray, alpha: float) -> float:
     """Exact split-conformal quantile: k = ceil((n + 1) * (1 - alpha)); inf if k > n."""
     s = np.sort(np.asarray(scores, dtype=float))
     n = len(s)
-    if n == 0 or not 0.0 < alpha < 1.0:
+    if s.ndim != 1 or not np.isfinite(s).all() or n == 0 or not 0.0 < alpha < 1.0:
         raise ValueError("Invalid nonconformity scores or alpha")
     k = ceil((n + 1) * (1.0 - alpha))
     if k > n:
@@ -81,6 +81,20 @@ def block_bootstrap_coverage_ci(
     )
 
 
+def _binary_inputs(labels, probabilities):
+    y = np.asarray(labels, dtype=float)
+    p = np.asarray(probabilities, dtype=float)
+    if (
+        y.ndim != 1
+        or y.size == 0
+        or y.shape != p.shape
+        or not np.isin(y, [0, 1]).all()
+        or not ((p >= 0) & (p <= 1)).all()
+    ):
+        raise ValueError("Expected aligned binary labels and finite probabilities")
+    return y.astype(int), p
+
+
 def compute_classification_report(
     y_true_up: np.ndarray,
     prob_up: np.ndarray,
@@ -88,10 +102,9 @@ def compute_classification_report(
     n_bins: int = 10,
 ) -> dict:
     """Accuracy, balanced accuracy, precision, recall, F1, Brier, ECE & Wilson CI."""
-    y = np.asarray(y_true_up, dtype=int)
-    p = np.clip(np.asarray(prob_up, dtype=float), 0.0, 1.0)
-    if len(y) == 0 or len(y) != len(p):
-        raise ValueError("Aligned non-empty arrays required")
+    y, p = _binary_inputs(y_true_up, prob_up)
+    if not 1 <= n_bins <= 1000:
+        raise ValueError("Invalid bin count")
     pred = (p >= 0.5).astype(int)
     tp = int(np.sum((pred == 1) & (y == 1)))
     tn = int(np.sum((pred == 0) & (y == 0)))
@@ -112,19 +125,34 @@ def compute_classification_report(
     brier = float(np.mean((p - y) ** 2))
     # Binned ECE
     edges = np.linspace(0.0, 1.0, n_bins + 1)
+    bins = []
     ece = 0.0
     for i in range(n_bins):
         lo, hi = edges[i], edges[i + 1]
         mask = (p >= lo) & (p <= hi if i == n_bins - 1 else p < hi)
         cnt = int(mask.sum())
         if cnt:
-            ece += (cnt / len(y)) * abs(float(p[mask].mean()) - float(y[mask].mean()))
+            forecast, observed = float(p[mask].mean()), float(y[mask].mean())
+            gap = abs(forecast - observed)
+            bins.append(
+                dict(
+                    lower=float(lo),
+                    upper=float(hi),
+                    n=cnt,
+                    forecast=forecast,
+                    observed=observed,
+                    gap=gap,
+                )
+            )
+            ece += (cnt / len(y)) * gap
     n_eff = effective_sample_size(correct)
     return dict(
         n=len(y),
         effective_n=n_eff,
         accuracy=acc,
-        balanced_accuracy=float(balanced_acc),
+        balanced_accuracy=float(balanced_acc) if tp + fn and tn + fp else None,
+        reliability_bins=bins,
+        mce=max(b["gap"] for b in bins),
         precision=float(precision),
         recall=float(recall),
         f1=float(f1),
@@ -239,17 +267,26 @@ def weighted_conformal_quantile(
     """Causal exponential time-decayed weighted-conformal approximation (not SPCI)."""
     s = np.asarray(scores, dtype=float)
     n = len(s)
-    if n < 5 or not 0.0 < alpha < 1.0 or not 0.5 <= decay <= 1.0:
+    if (
+        s.ndim != 1
+        or not np.isfinite(s).all()
+        or n < 5
+        or not 0.0 < alpha < 1.0
+        or not 0.5 <= decay <= 1.0
+    ):
         raise ValueError("Invalid scores, alpha, or decay")
-    ages = np.arange(n - 1, -1, -1, dtype=float)
+    if decay == 1:
+        return _finite_sample_quantile(s, alpha)
+    # At prediction time the newest calibration point is one step old.
+    ages = np.arange(n, 0, -1, dtype=float)
     w = decay**ages
     order = np.argsort(s)
     s_sorted = s[order]
     w_sorted = w[order]
-    cdf = np.cumsum(w_sorted) / float(np.sum(w_sorted))
-    target = 1.0 - alpha
+    cdf = np.cumsum(w_sorted)
+    target = (1.0 - alpha) * (cdf[-1] + 1.0)  # unit test mass at infinity
     idx = int(np.searchsorted(cdf, target, side="left"))
-    return float(s_sorted[min(idx, n - 1)])
+    return float(s_sorted[idx]) if idx < n else inf
 
 
 def spci_lagged_quantile_forecast(
@@ -422,10 +459,7 @@ def risk_coverage_curve(
     ),
 ) -> dict:
     """Selective prediction risk-coverage curve, balanced accuracy, and AURC."""
-    y = np.asarray(y_up, dtype=int)
-    p = np.clip(np.asarray(prob_up, dtype=float), 0.0, 1.0)
-    if len(y) == 0 or len(y) != len(p):
-        raise ValueError("Aligned non-empty arrays required")
+    y, p = _binary_inputs(y_up, prob_up)
     conf = np.maximum(p, 1.0 - p)
     points = []
     for t in thresholds:
@@ -458,16 +492,20 @@ def risk_coverage_curve(
                 accuracy_ci=rep["accuracy_ci_iid"],
             )
         )
+    # Integrate the empirical step curve, accepting tied confidences together.
+    order = np.argsort(-conf)
+    ends = np.flatnonzero(np.r_[np.diff(conf[order]) != 0, True]) + 1
+    errors = np.cumsum(((p >= 0.5) != y)[order])
+    aurc = float(np.dot(np.diff(np.r_[0, ends]), errors[ends - 1] / ends) / len(y))
     valid = sorted(
-        [(pt["coverage"], pt["risk"]) for pt in points if pt["risk"] is not None],
-        key=lambda pair: pair[0],
+        (pt["coverage"], pt["risk"]) for pt in points if pt["risk"] is not None
     )
-    aurc = None
-    aurc_raw = None
-    if len(valid) >= 2:
-        xs = np.array([v[0] for v in valid])
-        ys = np.array([v[1] for v in valid])
-        aurc_raw = float(np.trapezoid(ys, xs))
-        span = float(xs[-1] - xs[0])
-        aurc = float(aurc_raw / span) if span > 0 else float(ys[0])
+    aurc_raw = (
+        float(np.trapezoid([v[1] for v in valid], [v[0] for v in valid]))
+        if len(valid) >= 2
+        else None
+    )
+    for point in points:
+        point["withheld"] = len(y) - point["n"]
+        point["abstention_rate"] = point["withheld"] / len(y)
     return dict(total_n=len(y), points=points, aurc=aurc, aurc_raw=aurc_raw)
