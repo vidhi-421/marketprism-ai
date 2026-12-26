@@ -32,3 +32,7 @@ Once authorized credentials and licensing permissions are provided:
 7. **Automated scheduling & notifications (explicit approval required)**:
    - Keep `live_delivered=false` / `whatsapp_enabled=false` until WhatsApp/Kapso credentials, approved templates, and opt-in verification are completed.
 
+
+## Final authorization gate
+
+No provider connection or credential change was made in this review. Wait for explicit authorization and documented market-data entitlements. Before release, check server-side OAuth and token rotation, read-only quote and candle scopes, bounded retries, freshness cutoffs, delayed labels and an offline fallback. Reject execution scopes. Validate the sandbox separately and retain historical and DEMO labels on fallback.

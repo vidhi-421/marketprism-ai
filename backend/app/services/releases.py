@@ -79,8 +79,9 @@ def release(db, series, h, root, origin, rollback=False):
 def tracking(db, series):
     rows = db.execute(
         """select horizon,count(*),avg(correct::int),avg((p-(realized>0)::int)^2),
-        avg(p)-avg((realized>0)::int),avg(expected)*100,avg(realized)*100,avg(least(p,1-p))
-        from (select horizon,correct,realized,(report->>'probability_up')::float8 p,
+        avg(p)-avg((realized>0)::int),avg(expected)*100,avg(realized)*100,avg(least(p,1-p)),
+        avg(abs(expected-realized)),sqrt(avg((expected-realized)^2)),max(target)
+        from (select horizon,correct,realized,target,(report->>'probability_up')::float8 p,
         (report->>'expected_return')::float8 expected from marketprism_quant.registry
         join marketprism_quant.outcomes using(series,origin,horizon,version)
         where series=%s and version=%s) s group by horizon order by horizon""",
@@ -89,6 +90,9 @@ def tracking(db, series):
     return {
         str(h) + "D": dict(
             n=n,
+            mae=mae,
+            rmse=rmse,
+            last_target=target.isoformat(),
             accuracy=float(acc),
             brier=brier,
             calibration_bias=bias,
@@ -96,7 +100,7 @@ def tracking(db, series):
             mean_realized_pct=actual,
             mean_uncertainty=uncertainty,
         )
-        for h, n, acc, brier, bias, expected, actual, uncertainty in rows
+        for h, n, acc, brier, bias, expected, actual, uncertainty, mae, rmse, target in rows
     }
 
 

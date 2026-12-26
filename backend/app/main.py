@@ -53,9 +53,7 @@ async def identify(request, call_next):
     except Exception:
         response = await error(request, HTTPException(500, "Internal error"))
     response.headers["X-Request-ID"] = request.state.id
-    if request.url.path.startswith(
-        ("/v1/desk/", "/v1/planning/", "/v1/mutual-funds")
-    ) or request.url.path.endswith(("/analysis", "/risk-guidance", "/models")):
+    if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
     logging.getLogger("uvicorn.error").info(
         json.dumps(

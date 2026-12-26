@@ -150,6 +150,12 @@ def test_database(monkeypatch):
                 "reason",
                 "received_timestamp",
             }
+    with psycopg.connect(url) as db:
+        for sql in ("009_notifications.sql", "notification_access.sql"):
+            db.execute(Path(store.__file__).with_name(sql).read_text())
+        assert not db.execute(
+            "select has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_e164','SELECT')"
+        ).fetchone()[0]
     users = [str(uuid.uuid4()) for _ in range(2)]
     tokens = [secrets.token_urlsafe(32) for _ in users]
     monkeypatch.setenv(
@@ -213,6 +219,28 @@ def test_database(monkeypatch):
         ).status_code
         == 403
     )
+    assert (
+        client.put(pref, headers=headers[0], json={"consent": True}).status_code == 200
+    )
+    with monkeypatch.context() as scoped:
+        scoped.setattr(psycopg, "connect", restricted)
+        profile = "/v1/notifications/preferences"
+        assert (
+            client.put(profile, headers=headers[0], json={"consent": True}).status_code
+            == 200
+        )
+        assert client.get(profile, headers=headers[0]).json()["consent"]
+        assert not client.get(profile, headers=headers[1]).json()["consent"]
+        assert (
+            client.post("/v1/notifications/unsubscribe", headers=headers[0]).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                route, headers=auth, json={"event_id": str(uuid.uuid4())}
+            ).status_code
+            == 403
+        )
     monkeypatch.delenv("PRIVATE_USERS")
     assert client.get("/ready").status_code == 200
     assert client.get(root + "/indicators").status_code == 200

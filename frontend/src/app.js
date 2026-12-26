@@ -86,6 +86,7 @@ async function api(path, body, method = undefined) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
     redirect: "error",
+    signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw Error("Unavailable · HTTP " + res.status);
   return res.json();
@@ -330,14 +331,14 @@ async function detail(date) {
             Object.entries(m.models).map(([h, r]) => [
               h,
               r.selected,
-              r.abstained ? "—" : pct(r.probability_up),
-              r.abstained ? "—" : pct(r.confidence),
-              r.abstained ? "—" : pct(r.uncertainty),
-              r.abstained ? "—" : pct(r.expected_return),
-              r.abstained ? "—" : pct(r.downside),
-              r.abstained ? "—" : r.interval90.map(pct).join(" to "),
-              r.abstained
-                ? "Insufficient evidence · " + r.reasons.join(", ")
+              m.abstained || r.abstained !== false ? "—" : pct(r.probability_up),
+              m.abstained || r.abstained !== false ? "—" : pct(r.confidence),
+              m.abstained || r.abstained !== false ? "—" : pct(r.uncertainty),
+              m.abstained || r.abstained !== false ? "—" : pct(r.expected_return),
+              m.abstained || r.abstained !== false ? "—" : pct(r.downside),
+              m.abstained || r.abstained !== false ? "—" : r.interval90.map(pct).join(" to "),
+              m.abstained || r.abstained !== false
+                ? "Insufficient evidence · " + (r.reasons || []).join(", ")
                 : r.evidence,
             ]),
           );
@@ -362,7 +363,11 @@ async function detail(date) {
             );
           }
         })
-        .catch(() => (state.textContent = "Historical models unavailable."));
+        .catch(() => {
+          if (id !== selection) return;
+          state.textContent = "Historical models unavailable.";
+          mlDashboard.setModels({data_status:"UNAVAILABLE",abstained:true,reason:state.textContent});
+        });
     }
     if (!d.indicators) return;
     if (d.rolling) {
@@ -460,8 +465,10 @@ async function detail(date) {
         );
       }
   } catch {
-    if (id === selection)
+    if (id === selection) {
       panel.textContent = "UNAVAILABLE · No verified analysis for this window.";
+      mlDashboard.setModels({data_status:"UNAVAILABLE",abstained:true,reason:panel.textContent});
+    }
   }
 }
 el("access").onsubmit = async (e) => {
@@ -483,6 +490,7 @@ el("access").onsubmit = async (e) => {
   guide.connect(Boolean(token));
   watchlistPanel.connect(Boolean(token));
   fundsPanel.connect(Boolean(token));
+  if (token) mlDashboard.loadResearch();
   systemPanel.reload();
   load();
   try {
@@ -517,6 +525,7 @@ document
   .forEach((input) => input.addEventListener("change", () => load()));
 el("reload").onclick = () => {
   load(false);
+  if (token) mlDashboard.loadResearch();
   systemPanel.reload();
   if (token) {
     watchlistPanel.reload();

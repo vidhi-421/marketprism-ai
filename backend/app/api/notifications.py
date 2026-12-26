@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
-from app.api.private import audit
+from app.api.private import audit, revoke_notifications
 from app.api.routes import reply
 from app.db.store import connection
 from app.services.notifications import (
@@ -129,6 +129,8 @@ def update_preferences(request: Request, body: PreferenceUpdate):
         raise HTTPException(401, "Authentication required")
     with connection() as db:
         audit(db, request, "notifications.profile.update")
+        if not body.consent:
+            revoke_notifications(db, uid)
         db.execute(
             """insert into marketprism.notification_profiles
             (user_id,consent,language,categories,preferred_time_ist,quiet_start_ist,quiet_end_ist,daily_cap,spend_limit_inr,updated_at)
@@ -171,10 +173,7 @@ def unsubscribe(request: Request):
         raise HTTPException(401, "Authentication required")
     with connection() as db:
         audit(db, request, "notifications.unsubscribe")
-        db.execute(
-            "update marketprism.notification_profiles set consent=false, updated_at=now() where user_id=%s",
-            (uid,),
-        )
+        revoke_notifications(db, uid)
     return reply(
         request,
         consent=False,
@@ -188,11 +187,15 @@ async def mock_webhook(request: Request):
     secret = getenv("WHATSAPP_VERIFY_TOKEN")
     if not secret:
         raise HTTPException(503, "Webhook signing secret not configured")
-    raw = await request.body()
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 65536:
+            raise HTTPException(413, "Mock receipt too large")
+        raw.extend(chunk)
     sig = request.headers.get("x-hub-signature-256") or request.headers.get(
         "x-kapso-signature"
     )
-    if not verify_webhook_signature(raw, sig, secret):
+    if not verify_webhook_signature(bytes(raw), sig, secret):
         raise HTTPException(401, "Invalid webhook signature")
     return reply(
         request,

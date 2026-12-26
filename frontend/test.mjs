@@ -273,3 +273,57 @@ test("breakoutLabel formats structure states honestly", () => {
     "Inside range",
   );
 });
+
+import { MLDashboard, researchSummary } from "./src/ml.js";
+import { QuantPanel } from "./src/quant.js";
+
+test("research and waiting states never manufacture forecasts", () => {
+  for (const state of ["RESEARCH_ONLY", "REAL_DATA_PENDING", "INSUFFICIENT_EVIDENCE"])
+    assert.equal(statusKind(state), state);
+  assert.match(researchSummary({
+    data_status: "REAL_DATA_PENDING", training: "REAL_TRAINING_BLOCKED",
+  }, "1D"), /REAL_TRAINING_BLOCKED/);
+  for (const h of ["1D", "5D", "20D", "60D"]) {
+    const report = {
+      data_status: "RESEARCH_ONLY", model_version: "daily-v2", source_timestamp: "2024-02-01",
+      horizons: { [h]: { abstained: true, reasons: ["missing_fit_history"] } },
+    };
+    const text = researchSummary(report, h);
+    for (const value of [h, report.model_version, report.source_timestamp, "INSUFFICIENT_EVIDENCE", "missing_fit_history"])
+      assert.ok(text.includes(value));
+    assert.ok(!text.includes("LIVE"));
+  }
+});
+
+test("replay isolates current forecasts and historical outcomes stay on their own horizon", async () => {
+  const calls = [];
+  const api = async (path) => { calls.push(path); return { data_status: "DEMO" }; };
+  const element = () => ({
+    dataset: {}, children: [], setAttribute() {},
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+  });
+  const old = globalThis.document;
+  globalThis.document = { createElement: element };
+  try {
+    const host = element();
+    const ml = MLDashboard(host, element(), element(), api);
+    const quant = QuantPanel(element(), element(), api);
+    const item = { sourceType: "archive", date: "2023-01-01" };
+    await ml.loadForListing(item, true);
+    await quant.load(item, "60D");
+    ml.setHorizon("60D");
+    assert.deepEqual(calls, []);
+    await ml.loadForListing({sourceType:"archive"}, true);
+    ml.setModels({ data_status: "HISTORICAL", abstained: true,
+      ledger: { "60D": { n: 4, last_target: "2024-03-12" } } });
+    assert.match(JSON.stringify(host), /2024-03-12/);
+    ml.setHorizon("5D");
+    assert.doesNotMatch(JSON.stringify(host), /2024-03-12/);
+    await ml.loadForListing({sourceType:"demo"}, false);
+    assert.deepEqual(calls, ["accuracy?horizon=1D"]);
+  } finally {
+    if (old) globalThis.document = old;
+    else delete globalThis.document;
+  }
+});

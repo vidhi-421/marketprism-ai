@@ -78,7 +78,10 @@ export function WatchlistPanel(body, badge, api, onSelect) {
     revokeBtn.type = "button";
     const saveState = node("small", "");
     saveState.setAttribute("role", "status");
+    let changed = false;
+    let savedConsent = false;
     const savePrefs = async (consentValue) => {
+      changed = true;
       checkbox.disabled = revokeBtn.disabled = langSelect.disabled = true;
       saveState.textContent = "Saving preference…";
       try {
@@ -91,15 +94,16 @@ export function WatchlistPanel(body, badge, api, onSelect) {
           quiet_end_ist: "07:00",
           daily_cap: 5,
         }, "PUT");
-        checkbox.checked = Boolean(res.consent);
+        savedConsent = checkbox.checked = res.consent === true;
         saveState.textContent = "Saved · " + (res.language || langSelect.value) + " · mock_inactive";
       } catch {
         try {
-          const fallback = await api("private/notifications", { consent: consentValue }, "PUT");
-          checkbox.checked = Boolean(fallback.consent);
+          if (consentValue) throw Error("Cannot broaden consent on a failed profile update");
+          const fallback = await api("private/notifications", { consent: false }, "PUT");
+          savedConsent = checkbox.checked = fallback.consent === true;
           saveState.textContent = "Saved · consent=" + String(Boolean(fallback.consent)) + " (dry-run only)";
         } catch {
-          checkbox.checked = !consentValue;
+          checkbox.checked = savedConsent;
           saveState.textContent = "Unable to update preference (database required).";
         }
       } finally {
@@ -109,18 +113,22 @@ export function WatchlistPanel(body, badge, api, onSelect) {
     checkbox.onchange = () => savePrefs(checkbox.checked);
     langSelect.onchange = () => savePrefs(checkbox.checked);
     revokeBtn.onclick = async () => {
+      changed = true;
+      checkbox.disabled = revokeBtn.disabled = langSelect.disabled = true;
       try {
         await api("notifications/unsubscribe", undefined, "POST");
-        checkbox.checked = false;
+        savedConsent = checkbox.checked = false;
         saveState.textContent = "Consent revoked · delivery disabled.";
       } catch {
-        savePrefs(false);
+        await savePrefs(false);
+      } finally {
+        checkbox.disabled = revokeBtn.disabled = langSelect.disabled = false;
       }
     };
     api("notifications/preferences")
       .then((pref) => {
-        if (!checkbox.isConnected) return;
-        checkbox.checked = Boolean(pref.consent);
+        if (changed || !checkbox.isConnected) return;
+        savedConsent = checkbox.checked = pref.consent === true;
         if (pref.language === "hinglish" || pref.language === "english") {
           langSelect.value = pref.language;
         }

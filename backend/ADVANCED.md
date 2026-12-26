@@ -76,3 +76,13 @@ Run `python -m app.workers.intelligence install-releases` once after intelligenc
 ## Remaining manual verification
 
 Obtain permission for real exchange history, verified action factors, sector series, AMFI data and benchmark histories. Install private schemas in staging, test scoped identities, import audited files, check coverage, then run historical training and independent out-of-sample review. Verify production backup and restore before hosted rollout. No real performance, live-feed readiness or automatic retraining is implied by fixture tests.
+
+## Current evidence flow and backtest checks
+
+The baseline table above is historical. Use the [current matrix](../READINESS.md) for release decisions.
+
+- The dashboard sends authenticated requests to FastAPI. The private models route reads the registry, release history and matured outcomes for the selected exchange and ISIN. Outcome aggregation also filters by model version and horizon. MAE and RMSE use fractional returns. The last target date describes outcome maturity, independently of forecast origin. Expired models may retain historical scores but cannot supply a current prediction.
+- The DEMO accuracy route uses its own persistence ledger. The dashboard requests only its supported daily result. Kaggle evidence comes from the protected checkpoint through a separate read-only route. No benchmark can promote itself.
+- After validating authorized source files, run quality, evaluate and train using the commands above. Inspect all four horizons for missing history, purged boundaries, calibration support, holdout coverage and drift. Do not select models or thresholds using holdout results.
+- For a replay, select a private listing and a completed session or request GET `/v1/desk/{isin}/backtest?exchange=NSE&as_of=YYYY-MM-DD`. Check the source date and every matured target against the cutoff. Repeat with later bars appended and compare the earlier output. Replay is based on session dates. Without historical publication vintages it cannot prove what was known at publication time.
+- Run `python -m pytest -q tests/test_quant.py tests/test_kaggle_research.py tests/test_intelligence.py tests/test_scientific.py` from backend. Database integration requires an empty disposable loopback database.

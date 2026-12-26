@@ -16,3 +16,10 @@ Review app/db/runtime_roles.sql before bootstrap. Runtime roles cannot manage sc
 The client used verify-full and the local PostgreSQL CA to authenticate the Supabase session pooler. The database-side session reported no TLS on the pooler-to-database hop. End-to-end TLS across both hops has not been established. Keep the pilot synthetic. Require a verified direct connection or evidence of encrypted upstream transport before handling sensitive records.
 
 All 18 internal tables have RLS enabled. Neither anon nor authenticated had schema usage or table grants. No policies grant general access to reserved data. The API and worker groups are NOLOGIN, NOSUPERUSER and NOBYPASSRLS. Hosted sessions switch roles transaction-locally. The supplied migration login was used for this verification. Use separate restricted runtime credentials before continuous hosting. Owners and privileged administrators can bypass ordinary RLS. Never distribute the migration login to applications or users.
+
+## Release review
+
+- Use distinct high-entropy bearer credentials and unique UUIDs. Configure separate hook identities. Ambiguous credential maps fail closed. All versioned responses include no-store. Keep tokens, query strings, profiles and raw request bodies out of proxy and application logs.
+- Validate role membership, forced user-table RLS and column privileges with two independent test identities. Apply the optional notification grants only after reviewing the [deployment checklist](DEPLOYMENT.md). A profile opt-out also revokes hook consent. Granting profile consent does not automatically authorize other channels.
+- Enforce shared rate limits at the trusted ingress before multi-instance deployment. In-process counters are per worker. Limit mock receipt payloads to 64 KiB. Keep Adaption disabled by default. Explanations use categorical inputs and approved bilingual copy, with no authority over calculations.
+- Rotate any credentials previously shared outside a protected secret manager. Verify recovery, redaction and denied anonymous access before hosting.

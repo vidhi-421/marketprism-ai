@@ -19,9 +19,24 @@ lock = Lock()
 
 
 def authenticate(header, setting="PRIVATE_USERS"):
-    users = json.loads(getenv(setting, "{}"))
-    if not users or len(users) > 3:
-        raise HTTPException(503, "Private access not configured")
+    try:
+        users = json.loads(getenv(setting, "{}"))
+        if not isinstance(users, dict) or not 1 <= len(users) <= 3:
+            raise ValueError
+        identities = {str(UUID(uid)) for uid in users}
+        if (
+            len(identities) != len(users)
+            or any(
+                not isinstance(v, str)
+                or len(v) != 64
+                or not all(c in "0123456789abcdef" for c in v)
+                for v in users.values()
+            )
+            or len(set(users.values())) != len(users)
+        ):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise HTTPException(503, "Private access not configured") from None
     scheme, _, token = header.partition(" ")
     digest = sha256(token.encode()).hexdigest()
     if scheme.lower() == "bearer" and len(token) >= 32:
@@ -71,7 +86,22 @@ def audit(db, request, action):
     return uid
 
 
-class Consent(BaseModel):
+def revoke_notifications(db, uid):
+    # The profile migration is optional. Opt-out always covers the base hooks.
+    db.execute(
+        "update marketprism.notification_preferences set consent=false where user_id=%s",
+        (uid,),
+    )
+    if db.execute("select to_regclass('marketprism.notification_profiles')").fetchone()[
+        0
+    ]:
+        db.execute(
+            "update marketprism.notification_profiles set consent=false,updated_at=now() where user_id=%s",
+            (uid,),
+        )
+
+
+class Consent(BaseModel, extra="forbid"):
     consent: StrictBool
 
 
@@ -118,4 +148,6 @@ def preference(request: Request, value: Consent):
             "insert into marketprism.notification_preferences(user_id,consent) values(%s,%s) on conflict(user_id) do update set consent=excluded.consent",
             (uid, value.consent),
         )
+        if not value.consent:
+            revoke_notifications(db, uid)
     return reply(request, consent=value.consent)

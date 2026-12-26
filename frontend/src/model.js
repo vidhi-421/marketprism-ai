@@ -13,6 +13,7 @@ export const label = (data) =>
   [
     data.data_status || "UNAVAILABLE",
     data.exchange,
+    data.model_version,
     data.source,
     data.source_timestamp && "As of " + data.source_timestamp,
     data.received_timestamp && "Received " + data.received_timestamp,
@@ -52,7 +53,7 @@ export function statusKind(status, stale = false) {
   if (stale) return "STALE";
   const value = String(status || "UNAVAILABLE").toUpperCase();
   if (
-    ["DEMO", "HISTORICAL", "LIVE", "DELAYED", "NSE_DELAYED", "STALE", "ERROR"].includes(
+    ["DEMO", "HISTORICAL", "LIVE", "DELAYED", "NSE_DELAYED", "STALE", "ERROR", "RESEARCH_ONLY", "REAL_DATA_PENDING", "INSUFFICIENT_EVIDENCE"].includes(
       value,
     )
   )

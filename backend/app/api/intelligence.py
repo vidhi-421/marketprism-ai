@@ -10,7 +10,7 @@ from app.models.bar import Exchange
 from app.services.coverage import require
 from app.services.nav import metrics
 from app.services.quant import VERSION
-from app.services.releases import research_view
+from app.services.releases import research_view, tracking
 
 router = APIRouter(prefix="/v1")
 
@@ -42,6 +42,7 @@ def models(request: Request, isin: str, exchange: Exchange):
                         (series, VERSION),
                     ).fetchall()
                 )
+            ledger = tracking(db, series)
             records = db.execute(
                 """select origin,horizon,dataset,report from marketprism_quant.registry
             where series=%s and version=%s and origin=(select max(day) from marketprism_coverage.daily where isin=%s and exchange=%s)
@@ -51,7 +52,11 @@ def models(request: Request, isin: str, exchange: Exchange):
     except (HTTPException, ValueError):
         return unavailable(request, "Model archive unavailable")
     if not records or not 0 <= (today() - records[0][0]).days <= 3:
-        return unavailable(request, "Missing or expired model run")
+        return dict(
+            unavailable(request, "Missing or expired model run"),
+            ledger=ledger,
+            version=VERSION,
+        )
     records = [
         (day, h, key, research_view(r, approved.get(h) == day))
         for day, h, key, r in records
@@ -63,6 +68,7 @@ def models(request: Request, isin: str, exchange: Exchange):
         source_timestamp=records[0][0],
         exchange=exchange,
         version=VERSION,
+        ledger=ledger,
         dataset=records[0][2],
         abstained=all(r["abstained"] for _, _, _, r in records),
         models={f"{h}D": r for _, h, _, r in records},

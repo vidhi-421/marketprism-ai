@@ -51,3 +51,7 @@ The dedicated Supabase database passed client TLS and migration checks. Two one-
 ## Private historical benchmark
 
 The [Kaggle operator guide](kaggle/README.md) covers the optional, CPU-only research job. Both approvals default off. The authenticated `GET /v1/research/kaggle` reads a private, checksum-checked checkpoint without triggering cloud work. Missing or invalid evidence returns `REAL_DATA_PENDING`. Historical results remain `RESEARCH_ONLY` and cannot replace DEMO or production forecasts.
+
+## Verification and release scope
+
+See the [readiness matrix](READINESS.md), [architecture and backtests](backend/ADVANCED.md) and [operator checklist](DEPLOYMENT.md). Private historical results, the synthetic DEMO ledger and the optional Kaggle benchmark have separate sources. Changing the ML horizon switches the historical evaluation series. Historical replay hides current predictions and simulations. The API never starts training or delivery from this view.

@@ -85,3 +85,9 @@ python -m app.workers.intelligence evaluate --series NSE:INE002A01018
 - [ ] Inspect the file inside Kaggle. Verify SHA-256, schema, exchange sessions, listing and delisting history, symbol changes, point-in-time availability and adjustment methodology. Reject retrospectively revised features unavailable at each origin.
 - [ ] Prepare the [private job specification](kaggle/README.md) with an independent calendar. Verify the account, offline CPU quota and private output directory. Never upload credentials or raw observations.
 - [ ] Enable the two flags only for the approved invocation. Review coverage, residual calibration, holdout and abstention reasons. Keep outputs outside the model registry. Commercial use needs separate rights.
+
+## Evidence to retain outside Git
+
+- [ ] Record reviewer, scope, expiry, dataset slug, exact version and input SHA-256. Retain the upstream permission record and an independent calendar including exceptional sessions.
+- [ ] Confirm adjustment factors and publication timestamps for the selected history. Check inactive securities and exclusions. Reject inputs that cannot establish availability at each prediction origin.
+- [ ] After approval, reconcile output hashes, row counts and holdout dates with the private job. Record the decision for each horizon. Revoke temporary training flags after the job.

@@ -55,6 +55,15 @@ def build_forecast_card(
         disclaimer=DISCLAIMER,
     )
 
+    if freshness_days is not None and not 0 <= freshness_days <= expiry_days:
+        model_report = dict(
+            abstained=True,
+            reasons=[
+                "forecast_expired"
+                if freshness_days > expiry_days
+                else "future_observation"
+            ],
+        )
     # Prefer promoted ML model report when present
     if model_report is not None:
         abstained = bool(model_report.get("abstained", True))

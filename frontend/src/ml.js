@@ -37,12 +37,27 @@ export function mlMetricsRows(split) {
   ]);
 }
 
+export function researchSummary(report, horizon) {
+  if (report?.data_status === "Loading") return "Loading private benchmark…";
+  if (report?.data_status === "REAL_DATA_PENDING")
+    return [report.training, "No verified benchmark available."].filter(Boolean).join(" · ");
+  if (report?.data_status !== "RESEARCH_ONLY") return "Benchmark unavailable.";
+  const item = report.horizons?.[horizon];
+  return [report.slug, report.security, report.model_version, report.source_timestamp,
+    report.status, horizon, item?.selected,
+    item?.abstained === false ? "Historical evaluation only" : "INSUFFICIENT_EVIDENCE",
+    item?.reasons?.join(", ") || report.reason,
+  ].filter(Boolean).join(" · ");
+}
+
 export function MLDashboard(host, badge, langToggle, api) {
   let locale = "english";
   let currentHorizon = "1D";
   let modelData = null;
   let analysisData = null;
-  let ledgerData = null;
+  let demoLedger = null;
+  let researchGeneration = 0;
+  let research = null;
   let context = null;
   let generation = 0;
 
@@ -139,7 +154,6 @@ export function MLDashboard(host, badge, langToggle, api) {
           syncSelect.value = h;
           syncSelect.dispatchEvent(new Event("change"));
         }
-        loadLedger(h);
         render();
       };
       tabs.append(b);
@@ -149,6 +163,10 @@ export function MLDashboard(host, badge, langToggle, api) {
   }
 
   function renderLedgerSummary() {
+    const entry = modelData?.ledger?.[currentHorizon];
+    const ledgerData = context?.sourceType === "demo" && currentHorizon === "1D"
+      ? demoLedger
+      : entry && { ...entry, evaluated: entry.n, data_status: "HISTORICAL · through " + entry.last_target };
     if (!ledgerData) return null;
     const box = node("div");
     box.append(
@@ -187,6 +205,16 @@ export function MLDashboard(host, badge, langToggle, api) {
   function render() {
     host.replaceChildren();
     host.append(renderHorizonSelector());
+    if (research && !context?.date) {
+      const box = node("details");
+      box.append(node("summary", "Private Kaggle benchmark · " + research.data_status));
+      box.append(node("p", researchSummary(research, currentHorizon), "caption"));
+      if (research.data_status === "RESEARCH_ONLY") {
+        const metrics = renderMetricsBlock(currentHorizon + " · Research holdout", research.horizons?.[currentHorizon]?.holdout);
+        if (metrics) box.append(metrics);
+      }
+      host.append(box);
+    }
 
     if (!context) {
       setBadge(badge, "UNAVAILABLE", "Select listing");
@@ -206,11 +234,13 @@ export function MLDashboard(host, badge, langToggle, api) {
     const r = modelData?.models?.[currentHorizon];
     const wf = analysisData?.forecasts?.[currentHorizon];
 
-    if (modelData && !modelData.abstained && r) {
+    if (modelData?.loading) {
+      setBadge(badge, "UNAVAILABLE", "Loading");
+    } else if (modelData && !modelData.abstained && r && !r.abstained) {
       setBadge(badge, modelData.data_status || "HISTORICAL");
     } else if (modelData?.data_status === "HISTORICAL") {
       setBadge(badge, "HISTORICAL", "HISTORICAL · Abstained");
-    } else if (analysisData?.data_status === "DEMO") {
+    } else if (context.sourceType === "demo" || analysisData?.data_status === "DEMO") {
       setBadge(badge, "DEMO");
     } else if (analysisData?.data_status) {
       setBadge(badge, analysisData.data_status);
@@ -233,7 +263,7 @@ export function MLDashboard(host, badge, langToggle, api) {
     }
 
     if (r) {
-      const abstained = Boolean(r.abstained);
+      const abstained = modelData.abstained || r.abstained !== false;
       const tBadge =
         !abstained && Number.isFinite(r.probability_up)
           ? trendBadge(r.probability_up >= 0.5 ? "up" : "down")
@@ -349,12 +379,12 @@ export function MLDashboard(host, badge, langToggle, api) {
       const imp = renderImportance(r.importance);
       if (imp) host.append(imp);
     } else if (wf) {
-      const abstained = Boolean(wf.abstained);
+      const abstained = analysisData.abstained || wf.abstained !== false;
       const grid = node("div", "", "kpi-grid");
       grid.append(
         kpi("Technical signal", abstained ? "Abstained" : wf.direction || "—"),
-        kpi("Confidence", pct(wf.confidence)),
-        kpi("Uncertainty", pct(wf.uncertainty)),
+        kpi("Confidence", abstained ? "—" : pct(wf.confidence)),
+        kpi("Uncertainty", abstained ? "—" : pct(wf.uncertainty)),
         kpi("Walk-forward accuracy", pct(wf.walk_forward?.accuracy)),
         kpi(
           "Sample size",
@@ -394,52 +424,44 @@ export function MLDashboard(host, badge, langToggle, api) {
     if (ledger) host.append(ledger);
   }
 
-  async function loadLedger(horizon = currentHorizon) {
-    try {
-      const data = await api("accuracy?horizon=" + encodeURIComponent(horizon));
-      ledgerData = data;
-    } catch {
-      ledgerData = null;
-    }
-    if (host.isConnected) render();
-  }
-
   async function loadForListing(item, hasToken) {
     const id = ++generation;
     context = item;
-    modelData = null;
-    analysisData = null;
-    if (!item) {
+    modelData = analysisData = demoLedger = null;
+    if (hasToken && item && !item.date)
+      modelData = {loading:true, data_status:"UNAVAILABLE", abstained:true, reason:"Loading historical evidence…"};
+    render();
+    if (!item || hasToken || item.sourceType !== "demo") return;
+    try {
+      const data = await api("accuracy?horizon=1D");
+      if (id !== generation || data.data_status !== "DEMO") return;
+      demoLedger = data;
       render();
-      return;
+    } catch {
+      // Never substitute archive outcomes for a missing DEMO ledger.
     }
-    render();
-    if (hasToken && item.sourceType !== "demo") {
-      try {
-        const m = await api(
-          "securities/" +
-            encodeURIComponent(item.isin) +
-            "/models?exchange=" +
-            encodeURIComponent(item.exchange),
-        );
-        if (id !== generation) return;
-        modelData = m;
-      } catch {
-        if (id !== generation) return;
-        modelData = { data_status: "UNAVAILABLE", abstained: true, reason: "Model archive unavailable" };
-      }
-    }
-    loadLedger(currentHorizon);
-    render();
   }
 
-  loadLedger(currentHorizon);
+  async function loadResearch() {
+    const id = ++researchGeneration;
+    research = { data_status: "Loading" };
+    render();
+    try {
+      const result = await api("research/kaggle");
+      if (id !== researchGeneration) return;
+      research = ["REAL_DATA_PENDING","RESEARCH_ONLY"].includes(result?.data_status)
+        ? result : {data_status:"UNAVAILABLE"};
+    } catch {
+      if (id !== researchGeneration) return;
+      research = {data_status:"UNAVAILABLE"};
+    }
+    render();
+  }
 
   return {
     setHorizon(h) {
       if (["1D", "5D", "20D", "60D"].includes(h)) {
         currentHorizon = h;
-        loadLedger(h);
         render();
       }
     },
@@ -452,8 +474,10 @@ export function MLDashboard(host, badge, langToggle, api) {
       render();
     },
     loadForListing,
+    loadResearch,
     reset() {
       generation++;
+      demoLedger = null;
       context = null;
       modelData = null;
       analysisData = null;

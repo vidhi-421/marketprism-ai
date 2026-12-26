@@ -38,6 +38,11 @@ export function QuantPanel(host, badge, api) {
   async function load(item, horizon = "1D") {
     const id = ++generation;
     current = item;
+    if (item?.date) {
+      setBadge(badge, "HISTORICAL", "Historical replay");
+      host.replaceChildren(node("p", "Current forecasts and simulations are hidden during historical replay.", "state-box"));
+      return;
+    }
     if (!item) {
       renderEmpty();
       return;
@@ -62,6 +67,10 @@ export function QuantPanel(host, badge, api) {
     if (id !== generation) return;
     if (!qa) {
       renderEmpty("Quantitative analytics unavailable for this listing.");
+      if (fc?.abstained) {
+        setBadge(badge, fc.data_status || "UNAVAILABLE");
+        host.append(node("p", label(fc) + " · " + (fc.abstention_reasons || []).join(", "), "state-box"));
+      }
       return;
     }
     setBadge(badge, qa.data_status || "UNAVAILABLE");
@@ -112,7 +121,10 @@ export function QuantPanel(host, badge, api) {
     );
     host.append(grid);
 
-    if (fc) {
+    if (!fc) {
+      host.append(node("p", "Forecast unavailable for " + horizon + ".", "state-box"));
+    } else {
+      host.append(node("p", label(fc), "caption"));
       const fcBox = node("div", "", "state-box");
       fcBox.append(
         node(

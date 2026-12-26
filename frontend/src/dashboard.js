@@ -279,7 +279,7 @@ function renderTrendBadge(trend) {
   badge.textContent = info.text;
   badge.dataset.trend = info.key;
 }
-export function Dashboard(api, choose, onHorizonChange = () => {}) {
+export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
   navigation();
   indices();
   const chart = plotChart(el("plot"), el("ohlc"));

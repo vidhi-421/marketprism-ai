@@ -51,6 +51,8 @@ def respond(route):
                 "delivery_enabled": False,
             }
         )
+    if path == "/v1/research/kaggle":
+        return route.fulfill(json={"data_status":"REAL_DATA_PENDING","training":"REAL_TRAINING_BLOCKED","abstained":True})
     if path == "/v1/accuracy":
         return route.fulfill(
             json={
@@ -589,6 +591,8 @@ if __name__ == "__main__":
         page.locator("#trendBadge").get_by_text("Sideways").wait_for()
         # Verify ML dashboard full metrics & Hinglish abstention
         ml = page.locator("#mlDashboard")
+        ml.get_by_text("Private Kaggle benchmark · REAL_DATA_PENDING").click()
+        ml.get_by_text("REAL_TRAINING_BLOCKED",exact=False).wait_for()
         ml.get_by_text("Precision").first.wait_for()
         ml.get_by_text("RMSE").first.wait_for()
         ml.get_by_text("rsi14").wait_for()
@@ -646,6 +650,11 @@ if __name__ == "__main__":
         page.locator("[name=as_of]").fill("2025-01-02")
         page.get_by_text("Replay to date").click()
         page.get_by_text("Fixture · Historical replay").wait_for()
+        qc.get_by_text("Current forecasts and simulations",exact=False).wait_for()
+        assert not ml.get_by_text("Private Kaggle benchmark",exact=False).count()
+        assert not ml.get_by_text("daily-purged-v2",exact=False).count()
+        page.set_viewport_size({"width":768,"height":900})
+        assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
         page.set_viewport_size({"width": 375, "height": 800})
         assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
         # Capture screenshots in scratch folder if requested via env

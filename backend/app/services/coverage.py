@@ -18,7 +18,7 @@ def require(request):
         raise HTTPException(401, "Private coverage requires authentication")
 
 
-def response(request, status, source, stamp, received, **fields):
+def response(request, status, source, stamp, received, *, abstained=False, **fields):
     request.state.chat_status = status
     return dict(
         request_id=request.state.id,
@@ -27,8 +27,8 @@ def response(request, status, source, stamp, received, **fields):
         source=source,
         source_timestamp=stamp,
         received_timestamp=received,
-        available=True,
-        abstained=False,
+        available=status != "UNAVAILABLE",
+        abstained=abstained,
         delay_seconds=fields.get("age_seconds"),
         disclaimer="Private research only. Historical or delayed data. No guaranteed returns.",
         **fields,
@@ -128,7 +128,7 @@ def directory(request, *, isin=None, filters=(), offset=0, limit=100):
     selected = [s for s in companies.values() if not filters or matches(s, *filters)]
     items = selected[offset : offset + limit]
     venues = [v for i in (items or companies.values()) for v in i["venues"].values()]
-    result = (
+    result: dict = (
         dict(security=items[0])
         if isin
         else dict(securities=items, total=len(selected), offset=offset)
@@ -194,7 +194,7 @@ def market(
     ):
         raise HTTPException(422, "Specify a completed daily range of up to one year")
     try:
-        payload = upstox.read(exchange, isin, key, start, end)
+        payload: dict = upstox.read(exchange, isin, key, start, end)
     except (
         httpx.HTTPError,
         ValueError,

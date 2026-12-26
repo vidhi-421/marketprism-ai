@@ -26,7 +26,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const now = new Date().toISOString(); return [{json:{job:'mutual-fund-nav-update',backend_hook:'/v1/hooks/prediction-evaluation-completed',idempotency_key:'mutual-fund-nav-update/'+now.slice(0,10),data_status:'DEMO',delivery_enabled:false,whatsapp_enabled:false,spend_limit_inr:0,retry_max:3,disclaimer:'Inactive blueprint. No live execution.'}}];"
+        "jsCode": "const now = new Date().toISOString(); return [{json:{job:'mutual-fund-nav-update',backend_hook:'/v1/hooks/prediction-evaluation-completed',idempotency_key:'mutual-fund-nav-update/'+now.slice(0,10),data_status:'DEMO',consent:false,sent:false,delivery_enabled:false,whatsapp_enabled:false,spend_limit_inr:0,retry_max:3,disclaimer:'Inactive blueprint. No live execution.'}}];"
       }
     }
   ],

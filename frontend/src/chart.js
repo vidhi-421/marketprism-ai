@@ -37,6 +37,7 @@ export function sma(bars, period = 20) {
 export function ema(bars, period = 20) {
   const out = [];
   const k = 2 / (period + 1);
+  /** @type {number|null} */
   let prev = null;
   for (let i = 0; i < bars.length; i++) {
     if (i + 1 < period) {

@@ -36,3 +36,9 @@ All rows require 50 complete sessions ending at the origin. Undefined features b
 | Zones and patterns | Close over 20-session low minus one, 20-session high over close minus one, count of current deterministic patterns |
 
 For each horizon purge overlapping labels between fit, probability calibration, residual calibration, validation and holdout. Select by validation Brier and retain expanding-window results. Compare frequency and previous-return direction against logistic regression, random forest and installed boosting libraries. Inspect split, exponentially weighted, delayed ACI and non-crossing quantile CQR intervals. Holdout asset drawdown describes observed prices only. The abstention rate counts withheld horizons out of four, including insufficient history. A selected model with holdout ECE above 0.10, coverage below 0.80 or excessive split width cannot emit an interval. No model is promoted.
+
+## Acceptance before presenting benchmark results
+
+The current run is REAL_TRAINING_BLOCKED. Neither approval was active. No new dataset bytes or private kernel results were inspected. Keep both flags unset until the exact file passes the [approval checklist](../DATASET_ACQUISITION_CHECKLIST.md).
+
+After a permitted run, compare the report digest, selected security, version, calendar coverage and approval record. Inspect validation and holdout separately for 1D, 5D, 20D and 60D. Record missing or withheld horizons explicitly. The dashboard reads the checkpoint on private sign-in or refresh. A missing file, failed digest or unexpected model version produces REAL_DATA_PENDING. A blocked or partial validation report has no model performance to publish.

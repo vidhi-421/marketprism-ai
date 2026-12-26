@@ -207,6 +207,7 @@ def test_quant_db(monkeypatch, tmp_path):
         request = SimpleNamespace(state=SimpleNamespace(uid="test"))
         with patch.object(intelligence, "connection", return_value=nullcontext(db)):
             current = intelligence.models(request, ISIN, "NSE")
+            assert current["ledger"] == {}  # Other model versions are excluded
             assert current["abstained"] and set(current["models"]) == {
                 "1D",
                 "5D",
@@ -241,6 +242,8 @@ def test_quant_db(monkeypatch, tmp_path):
         assert not release(db, SERIES, 1, tmp_path, None, True)
         worker.record_outcomes(db, SERIES, records, adjusted(records)[0])
         tracker = tracking(db, SERIES)["1D"]
+        assert tracker["rmse"] == pytest.approx(tracker["mae"])
+        assert tracker["last_target"] == records[-1][0].isoformat()
         assert tracker["n"] == 1 and tracker["mean_expected_pct"] == pytest.approx(3)
         assert tracker["mean_uncertainty"] == pytest.approx(0.3)
         db.rollback()

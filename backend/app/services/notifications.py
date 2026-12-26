@@ -118,6 +118,8 @@ def verify_webhook_signature(
     provided = signature_header.strip()
     if provided.lower().startswith("sha256="):
         provided = provided[7:]
+    if not re.fullmatch("[0-9a-fA-F]{64}", provided):
+        return False
     expected = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, provided.lower())
 
@@ -142,6 +144,10 @@ def fan_out_event(
     clock = now or datetime.now(UTC)
     if clock.utcoffset() is None:
         raise ValueError("Timezone-aware timestamp required")
+    if transport.live_enabled is not False:
+        raise ValueError("Only inactive mock transport is supported")
+    if not 0 <= max_retries <= 3:
+        raise ValueError("Invalid retry bound")
     outcomes: list[dict] = []
     spent = global_spent_inr
     for sub in subscribers:
@@ -172,10 +178,16 @@ def fan_out_event(
         ):
             outcomes.append(dict(user_id=sub.user_id, status="blocked_spend_limit"))
             continue
+        quota = (
+            f"quota:{clock.astimezone(IST).date()}:{len(sub.user_id)}:{sub.user_id}:"
+        )
+        if sum(k.startswith(quota) for k in seen_keys) >= sub.daily_cap:
+            outcomes.append(dict(user_id=sub.user_id, status="blocked_daily_cap"))
+            continue
         body = event.hinglish_body if sub.language == "hinglish" else event.english_body
         receipt = None
         last_err = None
-        for _ in range(max(1, max_retries)):
+        for _ in range(1 + max_retries):
             try:
                 receipt = transport.send_template(
                     user_id=sub.user_id,
@@ -187,10 +199,11 @@ def fan_out_event(
                 )
                 last_err = None
                 break
-            except Exception as exc:
-                last_err = f"{type(exc).__name__}: {str(exc)[:120]}"
+            except Exception:
+                last_err = "mock_transport_failed"
         if receipt is not None:
             seen_keys.add(key)
+            seen_keys.add(quota + event.event_id)
             spent += event.estimated_cost_inr
             outcomes.append(
                 dict(

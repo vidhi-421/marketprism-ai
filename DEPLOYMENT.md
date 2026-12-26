@@ -77,3 +77,16 @@ Before import, run `node tests/workflows.mjs` from backend. Require six OK resul
   4. Verify `GET /health`, `GET /ready`, `GET /v1/reliability/status`, `GET /v1/monitor/database`, and `GET /v1/monitor/automation`.
   5. Confirm both GitHub Actions workflows (`Frontend` and `Backend`) pass on the target commit SHA.
 
+
+## Release and recovery checks
+
+1. Use an isolated staging restore with delivery and scheduling disabled. Verify the encrypted backup checksum and restore to a new empty database. Retain the source and last known good backup. Record recovery time and the newest recovered event.
+2. Run the core migration command twice. Check migration digests, readiness, indexes, immutable triggers and both restricted roles. The optional notification tables remain outside the core checksum ledger.
+3. After runtime roles and optional `009_notifications.sql` are present, apply `backend/app/db/notification_access.sql` in one transaction as the owner. Do not rerun the policy creation script on installed tables. Inspect existing grants, including inherited roles. Verify anonymous denial, no API phone access, profile isolation for two test users and immutable receipts. Check opt-out against both consent stores.
+4. Verify HTTPS, allowed origins, short request limits and redacted logs. Probe health, readiness, database, automation and reliability endpoints. Stop on unexpected LIVE data, schema drift or missing isolation. Roll back the application release and use a validated restore target if recovery is necessary. Hosting requires separate approval.
+
+## WhatsApp and n8n manual activation checklist
+
+- Keep all 12 definitions inactive. Import privately and inspect manual previews without connection credentials. Confirm DEMO, false consent, sent and delivery flags, and zero spend.
+- Before any future implementation, obtain explicit authorization, opt-in records, verified recipients, approved templates and a reviewed signing configuration. Keep provider secrets server-side. A dry-run consent flag does not authorize delivery.
+- Require transactionally enforced per-user quotas and deduplication, retry limits, quiet hours, revocation, durable receipt audits and a tested global stop control. Current mock quota state is process-local. Do not activate from this release.

@@ -33,7 +33,10 @@ class TargetArrivalRequest(BaseModel, extra="forbid", allow_inf_nan=False):
 def _load_bars(request: Request, isin: str, exchange: Exchange, source: str):
     if source == "demo":
         bars = history(isin, exchange, "1D", 60)
-        return "DEMO", bars[-1].timestamp, bars
+        last = bars[-1] if bars else None
+        if last is None:
+            raise HTTPException(503, "Missing demo observation")
+        return "DEMO", last.timestamp, bars
     coverage.require(request)
     try:
         clean_isin = identity(isin)
@@ -48,6 +51,8 @@ def _load_bars(request: Request, isin: str, exchange: Exchange, source: str):
         days, rows = archive.validate(records)
     except ValueError:
         raise HTTPException(503, "Invalid exchange observation") from None
+    if not 0 <= (today - days[-1]).days <= 3:
+        raise HTTPException(503, "Expired or future archive observation")
     return "HISTORICAL", days[-1], rows
 
 
@@ -118,12 +123,15 @@ def forecast_card(
 ):
     if source == "demo":
         bars = history(security_id, exchange, "1D", 60)
+        last = bars[-1] if bars else None
+        if last is None:
+            raise HTTPException(503, "Missing demo observation")
         card = build_forecast_card(
             isin=security_id,
             exchange=exchange,
             horizon=horizon,
-            reference_price=bars[-1].close,
-            prediction_timestamp=bars[-1].timestamp,
+            reference_price=last.close,
+            prediction_timestamp=last.timestamp,
             data_status="DEMO",
             model_version="demo-persistence-v3",
             technical_forecast=dict(
@@ -163,8 +171,30 @@ def forecast_card(
                 )
             ),
         )
-    days, rows = archive.validate(records)
+    try:
+        days, rows = archive.validate(records)
+    except ValueError:
+        raise HTTPException(503, "Invalid exchange observation") from None
     freshness = (today - days[-1]).days
+    if not 0 <= freshness <= 3:
+        return coverage.response(
+            request,
+            "STALE" if freshness > 3 else "UNAVAILABLE",
+            exchange + " UDiFF EOD",
+            days[-1],
+            datetime.now(UTC),
+            **_safe_fields(
+                build_forecast_card(
+                    isin=clean_isin,
+                    exchange=exchange,
+                    horizon=horizon,
+                    reference_price=None,
+                    prediction_timestamp=days[-1],
+                    data_status="UNAVAILABLE",
+                    freshness_days=freshness,
+                )
+            ),
+        )
     model_report = None
     dataset_version = None
     model_version = None
@@ -197,7 +227,9 @@ def forecast_card(
     tech = None
     if model_report is None and h_int in (1, 5, 20):
         ev = archive.evaluate(days, rows, today)
-        tech = ev.get("forecasts", {}).get(horizon)
+        forecasts = ev.get("forecasts")
+        if isinstance(forecasts, dict):
+            tech = forecasts.get(horizon)
 
     card = build_forecast_card(
         isin=clean_isin,

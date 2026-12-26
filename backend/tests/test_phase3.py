@@ -200,6 +200,21 @@ def test_notifications_quiet_hours_hmac_and_fan_out():
     )
     assert dup[0]["status"] == "duplicate"
 
+    tomorrow = datetime(2025, 1, 3, 9, 15, tzinfo=ist)
+    capped = u_ok.model_copy(update={"daily_cap": 1})
+    another = event.model_copy(update={"event_id": "another"})
+    assert (
+        fan_out_event(
+            another, [capped], transport, seen, now=tomorrow - timedelta(days=1)
+        )[0]["status"]
+        == "blocked_daily_cap"
+    )
+    assert (
+        fan_out_event(another, [capped], transport, seen, now=tomorrow)[0]["status"]
+        == "mock_sent"
+    )
+    with pytest.raises(ValueError):
+        fan_out_event(event, [u_ok], MockWhatsAppTransport(live_enabled=True), set())
     paid_event = event.model_copy(
         update={"event_id": "evt-paid", "estimated_cost_inr": 1.0}
     )
@@ -267,3 +282,55 @@ def test_phase3_api_routes_demo_and_security(monkeypatch):
         and ok.json()["verified"] is True
         and ok.json()["delivery_enabled"] is False
     )
+
+
+@pytest.mark.parametrize(
+    "age,reason", [(4, "forecast_expired"), (-1, "future_observation")]
+)
+def test_expiry_precedes_model_and_technical(age, reason):
+    card = build_forecast_card(
+        isin="INE002A01018",
+        exchange="NSE",
+        horizon="60D",
+        reference_price=100,
+        prediction_timestamp=date.today() - timedelta(days=age),
+        data_status="HISTORICAL",
+        freshness_days=age,
+        model_report={"abstained": False},
+        technical_forecast={"abstained": False},
+    )
+    assert card["abstained"] and card["abstention_reasons"] == [reason]
+    assert card["probability_up"] is None and card["expected_move_inr"] is None
+
+
+def test_private_archive_cards(monkeypatch):
+    import json
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.api import analytics, private
+
+    client = TestClient(app)
+    assert client.get("/v1/research/kaggle").headers["cache-control"] == "no-store"
+    monkeypatch.setenv(
+        "PRIVATE_USERS", json.dumps({str(uuid4()): "0" * 64, str(uuid4()): "0" * 64})
+    )
+    assert client.get("/v1/research/kaggle").status_code == 503
+    monkeypatch.setattr(private, "identify", lambda r: setattr(r.state, "uid", "test"))
+    monkeypatch.setattr(analytics.coverage, "connection", lambda: nullcontext(None))
+    monkeypatch.setattr(analytics.archive, "window", lambda *args: [])
+    url = "/v1/securities/INE002A01018/forecast-card?source=archive&horizon=60D"
+    missing = client.get(url).json()
+    assert missing["abstained"] and not missing["available"]
+    monkeypatch.setattr(analytics.archive, "window", lambda *args: [1])
+    monkeypatch.setattr(
+        analytics.archive,
+        "validate",
+        lambda rows: ([date.today() - timedelta(days=7)], [SimpleNamespace(close=100)]),
+    )
+    stale = client.get(url).json()
+    assert stale["data_status"] == "STALE" and stale["abstention_reasons"] == [
+        "forecast_expired"
+    ]
+    assert stale["probability_up"] is None
