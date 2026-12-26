@@ -110,3 +110,9 @@ Before import, run `node tests/workflows.mjs` from backend. Require six OK resul
 **WhatsApp deferred.** Keep all workflows inactive, including when local previews succeed. Verify zero spend, disabled delivery, suppression after opt-out and per-user quotas. The mock retry limit allows at most three retries after the initial attempt. Verify one stable event key, a redacted failure result and no successful receipt after exhaustion. Real delivery still requires separate authorization and durable enforcement.
 
 Record a separate approval for each workspace and delivery channel. In a private inactive import, compare all 12 definitions with the checked-in files. Verify that a duplicate preview retains its key, revocation blocks both consent stores, retries stop at the configured bound and the audit trail contains no payload or contact details. Mock caps and retries do not provide durable distributed delivery. Keep schedules and external delivery off until the controls above have been independently verified.
+
+## Release holds for the private forecast API
+
+- [ ] Hosting remains off. Complete [staging verification](HOSTED_VERIFICATION.md), isolated recovery and private authentication review before requesting deployment.
+- [ ] Keep Upstox and other external feeds disabled pending the [provider checklist](UPSTOX_INTEGRATION_CHECKLIST.md). A successful forecast API test grants no feed permissions.
+- [ ] Keep WhatsApp and n8n inactive. Require separate approval, consent and revocation tests, delivery caps and an authorized sandbox test before any activation decision.

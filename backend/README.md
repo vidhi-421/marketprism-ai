@@ -356,3 +356,36 @@ python -m app.workers.coverage download-instruments --exchange BSE --as-of DATE
 ```
 
 Use the [Upstox instrument files](https://upstox.com/developer/api-documentation/instruments/). Only matching equity keys are attached. BSE code mismatches disable the key. GET /v1/securities/{isin}/quote?exchange=NSE requires an Analytics token and matching key. Quotes are conservatively labelled DELAYED with observed age, and abstain after 300 seconds. GET /v1/securities/{isin}/candles?source=upstox&exchange=BSE&interval=1D&start=YYYY-MM-DD&end=YYYY-MM-DD&limit=60 uses completed daily ranges up to 365 days apart. No provider access is implied by installation. Review the [Analytics Token permissions](https://upstox.com/developer/api-documentation/analytics-token/) before deployment.
+
+## Private daily forecast
+
+`POST /v1/forecast` requires the existing private Bearer authentication and
+rate limit. Supply JSON with exactly one of `symbol` or `isin`, a horizon
+(`1D`, `5D`, `20D` or `60D`), and optionally `exchange` (`NSE` by default or `BSE`).
+
+```json
+{"symbol":"INFY","exchange":"NSE","horizon":"5D"}
+```
+
+This example describes a request only. The API resolves the exchange listing
+and reads the latest release decision and its immutable worker prediction in
+one read-only query. The worker computes features through the origin session.
+The API never unpickles artifacts, fits models, requests prices or initiates
+a transaction on a user's behalf. A rollback to an empty release hides all
+earlier forecasts. The API rechecks v3 eligibility and the latest EOD session,
+receipt time, source, expiry and internal consistency.
+
+Successful responses include `probability_up`, `probability_down`, `confidence`,
+`expected_return`, `interval90` and `downside_risk` as fractions. Only
+`expected_return_pct` uses percentage units. The interval is nominal.
+`source_timestamp` is the session date. `received_timestamp` and `generated_at`
+are archive receipt and registry creation times. `model_version`, `model_name`,
+`source` and `data_status` identify the evidence. Existing EOD reports default
+to HISTORICAL. DEMO, DELAYED and RESEARCH_ONLY labels are retained. An unverified
+LIVE claim is preserved only as `reported_data_status` on an abstention.
+
+Check `abstained` first. Missing promotion, rollback, a newer session, age over
+three calendar days, failed checks or a missing archive produce HTTP 200 with
+`evidence=INSUFFICIENT_EVIDENCE`, a `reason` and no forecast numbers.
+Invalid credentials return 401 and invalid request bodies return 422.
+Responses are non-cacheable. The existing securities replay endpoint is separate.

@@ -50,3 +50,13 @@ Wait for the approved HTTPS dashboard URL and browser-test permission. Use an is
 | Failure handling | Simulate slow, empty, 401, 429 and 503 responses in the isolated browser only. Verify clear loading, empty and error text, recovery on refresh and no stale cross-user content. |
 
 Record commit, environment alias, viewport, screen, expected and observed result, timestamp and redacted request ID. Stop on isolation, freshness or provenance failure. Do not activate messaging, schedules, live providers or production hosting as part of verification.
+
+## Forecast acceptance record
+
+HOSTED_VERIFICATION_BLOCKED. The read-only verifier stopped before connecting
+because staging authorization was absent. Record the restricted catalog result,
+migration and index checks, RLS, two-user isolation evidence, authentication and
+unauthorized privilege checks separately. On an approved isolated restore compare
+per-version registry, outcome and release counts, timestamps and artifact digests
+with the signed backup. Verify that an empty release returns no numerical fields.
+The catalog verifier cannot prove restore success or hosted user isolation alone.

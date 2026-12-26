@@ -42,3 +42,12 @@ No provider connection or credential change was made in this review. Wait for ex
 ## Release decision
 
 Deferred. A GitHub push or staging database approval grants no provider authorization. Record a separate approval, permitted instruments, data rights, sandbox scope, expiry and revocation owner before starting provider work. Keep the optional adapter inactive and provider secrets absent from the release review environment.
+
+## Read-only provider acceptance
+
+Record the provider's documented requests per second, burst quota, maximum
+history window and retry policy alongside the license reference and dataset
+entitlements. Enforce the stricter applicable limit, finite retries and timeouts.
+Require protected server-side authentication and revocation, timestamped
+provenance, delay labels and explicit rights for storage, training and display.
+The current daily API reads the internal registry only. No new provider is enabled.

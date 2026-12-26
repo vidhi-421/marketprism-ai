@@ -1,8 +1,8 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
-## Gated benchmark review from main 14404e3
+## Gated benchmark review from main e5f8029
 
-**REAL_TRAINING_BLOCKED.** Neither approval was enabled. This review used local
+**REAL_TRAINING_BLOCKED.** Neither `ALLOW_REAL_MARKET_TRAINING=true` nor `REAL_DATASET_LICENSE_APPROVED=true` was present. No license, pinned version, calendar or real file digest was verified during this run. This review used local
 synthetic fixtures only, with no cloud job, dataset download or promotion.
 The dated cloud evidence below is historical and was not reverified here.
 

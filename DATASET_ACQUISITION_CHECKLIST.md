@@ -99,3 +99,11 @@ python -m app.workers.intelligence evaluate --series NSE:INE002A01018
 - [ ] Compare the canonical calendar digest and count with an independent record from the authorized exchange calendar. Include holidays and special sessions. Pin the full interval width before inspecting the holdout.
 - [ ] Match the exact slug, version, input digest, research permission and selected instrument. Verify the first and last sessions and every missing session by identity. Confirm duplicate, OHLC, adjustment and publication-time checks on the actual file.
 - [ ] If either approval flag is absent, record REAL_TRAINING_BLOCKED. Leave every real metric unreported. Never use a synthetic benchmark to fill the gap.
+
+## Required sign-off before a private benchmark
+
+- [ ] Record the owner, permitted use, attribution, expiry, redistribution limits and approval record. Verify the original source and version independently.
+- [ ] Bind the exact file and SHA-256 to that version. Record the exchange calendar source, covered dates, ordered sessions, timezone and calendar digest.
+- [ ] Reconcile identifiers and delistings. Reject duplicate or missing sessions, invalid OHLCV, absent required columns and unverifiable adjustment factors.
+- [ ] Verify when features became observable, including sector data, restatements, action disclosures and effective dates. Same-date metadata alone cannot establish availability at the daily cutoff.
+- [ ] Only after review, separately authorize the two training flags in protected configuration. Neither approval is currently enabled.

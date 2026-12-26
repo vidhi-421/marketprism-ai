@@ -86,3 +86,18 @@ The baseline table above is historical. Use the [current matrix](../READINESS.md
 - After validating authorized source files, run quality, evaluate and train using the commands above. Inspect all four horizons for missing history, purged boundaries, calibration support, holdout coverage and drift. Do not select models or thresholds using holdout results.
 - For a replay, select a private listing and a completed session or request GET `/v1/desk/{isin}/backtest?exchange=NSE&as_of=YYYY-MM-DD`. Check the source date and every matured target against the cutoff. Repeat with later bars appended and compare the earlier output. Replay is based on session dates. Without historical publication vintages it cannot prove what was known at publication time.
 - Run `python -m pytest -q tests/test_quant.py tests/test_kaggle_research.py tests/test_intelligence.py tests/test_scientific.py` from backend. Database integration requires an empty disposable loopback database.
+
+## Daily v3 operator sequence
+
+1. Complete the [dataset approval checklist](../DATASET_ACQUISITION_CHECKLIST.md).
+   Both `ALLOW_REAL_MARKET_TRAINING=true` and `REAL_DATASET_LICENSE_APPROVED=true`
+   are required for the daily training, cycle and promotion commands. Leave
+   both unset for offline software verification.
+2. For approved private research follow the [Kaggle guide](../kaggle/README.md).
+   Archive the signed-off inputs, calendar and result manifest. Compare both
+   baselines, the individual models and the diagnostic ensemble. Record missing
+   evidence separately for each horizon. Do not import a Kaggle report as a release.
+3. For a separately authorized daily archive, run the quality check before fitting.
+   Review the three purged folds, calibration, coverage, drift and digest before
+   explicit promotion. Use the [private endpoint](README.md#private-daily-forecast)
+   to verify the selected session and verify abstention after rollback in isolation.

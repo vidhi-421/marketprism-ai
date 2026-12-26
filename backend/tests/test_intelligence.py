@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from app.api import intelligence, private
+from app.api import forecast, intelligence, private
 from app.db.store import local_demo
 from app.main import app
 from app.services.nav import metrics
@@ -245,8 +245,19 @@ def test_quant_db(monkeypatch, tmp_path):
         )
         assert release(db, SERIES, 1, tmp_path, day)
         assert not release(db, SERIES, 1, tmp_path, day)
+        query = forecast.ForecastRequest(isin=ISIN, horizon="1D")
+        db.execute("set local role marketprism_api")
+        row = forecast.snapshot(db, query)
+        assert row[1] == day
+        assert (
+            forecast.render(query, row, worker.today())["reason"] == "forecast_expired"
+        )
+        db.execute("set local role marketprism_worker")
         assert release(db, SERIES, 1, tmp_path, None, True)
         assert not release(db, SERIES, 1, tmp_path, None, True)
+        db.execute("set local role marketprism_api")
+        assert forecast.snapshot(db, query) is None
+        db.execute("set local role marketprism_worker")
         worker.record_outcomes(db, SERIES, records, adjusted(records)[0])
         tracker = tracking(db, SERIES)["1D"]
         assert tracker["rmse"] == pytest.approx(tracker["mae"])
@@ -344,3 +355,200 @@ def test_no_training_without_approval(monkeypatch, tmp_path):
     monkeypatch.delenv("REAL_DATASET_LICENSE_APPROVED", raising=False)
     with pytest.raises(PermissionError, match="REAL_TRAINING_BLOCKED"):
         worker.run(None, SERIES, tmp_path)
+
+
+@pytest.fixture
+def forecast_client(monkeypatch):
+    import json
+    from secrets import token_hex
+    from uuid import uuid4
+
+    token = token_hex(25)
+    monkeypatch.setenv(
+        "PRIVATE_USERS",
+        json.dumps({str(uuid4()): hashlib.sha256(token.encode()).hexdigest()}),
+    )
+    return TestClient(app, headers={"Authorization": "Bearer " + token})
+
+
+def snapshot_row(**updates):
+    from datetime import UTC, datetime
+
+    stamp = datetime.combine(DAY, datetime.min.time(), tzinfo=UTC)
+    report = (
+        passing_report()
+        | dict(
+            interval90=[-0.02, 0.08],
+            confidence=0.7,
+            downside=0.02,
+            source="NSE EOD + verified factors",
+            expires=(DAY + timedelta(days=3)).isoformat(),
+        )
+        | updates
+    )
+    return (
+        ISIN,
+        DAY,
+        stamp,
+        report,
+        digest("fixture"),
+        digest("artifact"),
+        DAY,
+        "TEST",
+        100,
+        stamp,
+    )
+
+
+def request_forecast(client, row, query=None, as_of=DAY):
+    from unittest.mock import MagicMock
+
+    connection = MagicMock()
+    db = connection.return_value.__enter__.return_value
+    db.execute.return_value.fetchone.return_value = row
+    with (
+        patch.object(forecast, "connection", connection),
+        patch.object(forecast, "today", return_value=as_of),
+    ):
+        result = client.post(
+            "/v1/forecast", json=query or {"isin": ISIN, "horizon": "1D"}
+        )
+    assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
+    assert db.execute.call_args_list[0].args == ("set transaction read only",)
+    assert len(db.execute.call_args_list) == 2
+    return result.json()
+
+
+@pytest.mark.parametrize("identifier", [{"symbol": "test"}, {"isin": ISIN}])
+@pytest.mark.parametrize("status", ["HISTORICAL", "DEMO", "RESEARCH_ONLY"])
+def test_promoted_snapshot(forecast_client, identifier, status):
+    result = request_forecast(
+        forecast_client,
+        snapshot_row(data_status=status),
+        identifier | {"horizon": "1D"},
+    )
+    assert result["data_status"] == status and not result["abstained"]
+    assert result["model_version"] == VERSION and result["source_timestamp"] == str(DAY)
+    assert result["probability_up"] == result["confidence"] == 0.7
+    assert result["interval90"] == [-0.02, 0.08] and result["downside_risk"] == 0.02
+    assert result["expected_return"] == 0.03 and result["expected_return_pct"] == 3
+    assert "artifact_sha" not in result and "holdout" not in result
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"isin": "INVALID"},
+        {"isin": ISIN, "symbol": "TEST"},
+        {},
+        {"symbol": "bad input"},
+        {"symbol": "TEST", "horizon": "2D"},
+        {"symbol": "TEST", "data_status": "LIVE"},
+    ],
+)
+def test_forecast_validation(forecast_client, query):
+    with patch.object(forecast, "connection") as db:
+        assert (
+            forecast_client.post(
+                "/v1/forecast", json={"horizon": "1D"} | query
+            ).status_code
+            == 422
+        )
+        db.assert_not_called()
+
+
+def test_forecast_authentication(forecast_client):
+    with patch.object(forecast, "connection") as db:
+        assert (
+            TestClient(app)
+            .post("/v1/forecast", json={"isin": ISIN, "horizon": "1D"})
+            .status_code
+            == 401
+        )
+        db.assert_not_called()
+
+
+@pytest.mark.parametrize("horizon", ["1D", "5D", "20D", "60D"])
+def test_forecast_missing_promotion(forecast_client, horizon):
+    result = request_forecast(
+        forecast_client, None, {"symbol": "TEST", "exchange": "BSE", "horizon": horizon}
+    )
+    assert result["reason"] == "no_active_promotion" and result["abstained"]
+
+
+@pytest.mark.parametrize(
+    "changes,age,reason",
+    [
+        ({}, 4, "forecast_expired"),
+        ({}, -1, "future_observation"),
+        ({"interval90": [0.1, -0.2]}, 0, "inconsistent_forecast"),
+        ({"abstained": True}, 0, "release_evidence_failed"),
+        ({"walk_forward": []}, 0, "release_evidence_failed"),
+        ({"data_status": "LIVE"}, 0, "unverified_source"),
+        ({"expires": "2020-01-01"}, 0, "invalid_expiry"),
+    ],
+)
+def test_forecast_withholds_payload(forecast_client, changes, age, reason):
+    result = request_forecast(
+        forecast_client, snapshot_row(**changes), as_of=DAY + timedelta(days=age)
+    )
+    assert result["abstained"] and result["reason"] == reason
+    assert result["evidence"] == "INSUFFICIENT_EVIDENCE"
+    assert "probability_up" not in result and "expected_return" not in result
+
+
+def test_promoted_symbol_with_restricted_role():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Disposable PostgreSQL required")
+    sql = Path(worker.__file__).parents[1] / "db"
+    with psycopg.connect(url) as db:
+        for role in ("marketprism_api", "marketprism_worker"):
+            if not db.execute(
+                "select 1 from pg_roles where rolname=%s", (role,)
+            ).fetchone():
+                db.execute("create role " + role + " nologin")
+        for file in ("coverage.sql", "intelligence.sql", "releases.sql"):
+            db.execute((sql / file).read_text())
+        _, _, stamp, report, dataset, sha, *_ = snapshot_row(data_status="DEMO")
+        db.execute(
+            """insert into marketprism_coverage.listings
+            (isin,exchange,symbol,name,source,as_of,received)
+            values(%s,'NSE','TEST','Fixture','DEMO',%s,%s)""",
+            (ISIN, DAY, stamp),
+        )
+        db.execute(
+            "insert into marketprism_coverage.daily values(%s,'NSE',%s,'TEST',%s,%s)",
+            (ISIN, DAY, Jsonb(dict(close=100)), stamp),
+        )
+        db.execute(
+            """insert into marketprism_quant.registry
+            (series,origin,horizon,version,dataset,report,artifact_sha,created)
+            values(%s,%s,1,%s,%s,%s,%s,%s)""",
+            (SERIES, DAY, VERSION, dataset, Jsonb(report), sha, stamp),
+        )
+        db.execute("set local role marketprism_api")
+        query = forecast.ForecastRequest(symbol="test", horizon="1D")
+        assert forecast.snapshot(db, query) is None
+        db.execute("set local role marketprism_worker")
+        db.execute(
+            """insert into marketprism_quant.releases(series,origin,horizon,version,action)
+            values(%s,%s,1,%s,'promote')""",
+            (SERIES, DAY, VERSION),
+        )
+        db.execute("set local role marketprism_api")
+        result = forecast.render(query, forecast.snapshot(db, query), DAY)
+        assert result["isin"] == ISIN and result["data_status"] == "DEMO"
+        assert result["probability_up"] == 0.7 and result["reference_price"] == 100
+        assert (
+            forecast.snapshot(db, query.model_copy(update={"exchange": "BSE"})) is None
+        )
+        db.rollback()
+
+
+def test_forecast_sanitizes_incomplete_archive(forecast_client):
+    row = snapshot_row()
+    del row[3]["interval90"]
+    result = request_forecast(forecast_client, row)
+    assert result["reason"] == "snapshot_unavailable"
+    assert "probability_up" not in result

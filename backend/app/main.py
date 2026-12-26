@@ -15,6 +15,7 @@ from app.api import (
     analytics,
     chat,
     desk,
+    forecast,
     hooks,
     intelligence,
     notifications,
@@ -29,6 +30,7 @@ app = FastAPI(version="1.0.0", openapi_url=None, redirect_slashes=False)
 app.include_router(router)
 app.include_router(analytics.router)
 app.include_router(intelligence.router)
+app.include_router(forecast.router)
 app.include_router(desk.router)
 app.include_router(risk.router)
 app.include_router(planning.router)
@@ -79,7 +81,9 @@ async def identify(request, call_next):
 async def error(request, exc):
     status = getattr(exc, "status_code", 422)
     message = getattr(exc, "detail", "Invalid request parameter")
-    if request.url.path.startswith(("/v1/planning/", "/v1/mutual-funds")):
+    if request.url.path == "/v1/forecast" or request.url.path.startswith(
+        ("/v1/planning/", "/v1/mutual-funds")
+    ):
         request.state.chat_status = "UNAVAILABLE"
         return JSONResponse(
             dict(
