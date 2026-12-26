@@ -40,7 +40,11 @@ or stranded reserved event without reconciliation. Only bounded transient
 retries are allowed. The journal stores scoped hashes, statuses and timestamps.
 
 Outbound tests require no public hosting. Later, use a dedicated public HTTPS
-URL ending in /v1/notifications/webhook/kapso for [Meta-format forwarding](https://docs.kapso.ai/docs/platform/webhooks/overview).
+URL ending in /v1/notifications/webhook/kapso for an unbuffered [Kapso v2 subscription](https://docs.kapso.ai/docs/platform/webhooks/message-events).
+Select whatsapp.message.received, whatsapp.message.sent, whatsapp.message.delivered,
+whatsapp.message.failed and whatsapp.message.read. Forward X-Webhook-Event unchanged.
+The handler checks it against the signed message status and direction. Legacy
+Meta forwarding remains supported. Disable temporary subscriptions before retiring a tunnel.
 Preserve raw bytes and [X-Webhook-Signature](https://docs.kapso.ai/docs/platform/webhooks/security).
 Invalid signatures are rejected. Signed STOP messages revoke the matched
 verified user's consent. Check revocation and duplicate receipt handling before

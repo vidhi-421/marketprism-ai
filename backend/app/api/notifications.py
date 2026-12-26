@@ -249,7 +249,9 @@ async def kapso_webhook(request: Request):
         raise HTTPException(503, "Kapso sandbox webhook disabled")
     try:
         events = kapso.normalize(
-            await webhook_bytes(request), request.headers.get("x-webhook-signature")
+            await webhook_bytes(request),
+            request.headers.get("x-webhook-signature"),
+            request.headers.get("x-webhook-event"),
         )
     except PermissionError:
         raise HTTPException(401, "Invalid webhook signature") from None

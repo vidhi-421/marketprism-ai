@@ -275,3 +275,40 @@ def test_sandbox_ledger_and_revocation(intercepted, monkeypatch, caplog):
             )
         finally:
             db.rollback()
+
+
+@pytest.mark.parametrize("state", ["received", "sent", "delivered", "read", "failed"])
+def test_native_v2_subscription(intercepted, monkeypatch, state):
+    inbound = state == "received"
+    received = []
+    monkeypatch.setattr(sandbox, "receive", received.extend)
+    message = {
+        "id": "wamid.test",
+        "type": "text",
+        "text": {"body": "STOP"},
+        ("from" if inbound else "to"): PHONE[1:],
+        "kapso": {"direction": "inbound" if inbound else "outbound", "status": state},
+    }
+
+    def request(number, event):
+        data = json.dumps({"phone_number_id": number, "message": message}).encode()
+        signature = hmac.new(
+            os.environ["KAPSO_WEBHOOK_SECRET"].encode(), data, "sha256"
+        ).hexdigest()
+        return TestClient(app).post(
+            ROOT + "/webhook/kapso",
+            content=data,
+            headers={
+                "X-Webhook-Signature": signature,
+                "X-Webhook-Event": "whatsapp.message." + event,
+            },
+        )
+
+    assert request("wrong", state).status_code == 400
+    assert request(NUMBER, "failed" if inbound else "received").status_code == 400
+    assert not received
+    assert request(NUMBER, state).status_code == 200
+    assert received == [
+        (PHONE, kapso.fingerprint("wamid.test"), "revoked" if inbound else state)
+    ]
+    assert not intercepted

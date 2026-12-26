@@ -116,12 +116,46 @@ class KapsoSandbox:
             return ("unknown" if submitted else "failed"), None
 
 
-def normalize(raw: bytes, signature: str | None):
-    """Verify Kapso's Meta-format receiver before parsing any untrusted content."""
+def _native_event(payload, event):
+    # Match the unsigned event header to the signed state and direction.
+    message = payload["message"]
+    meta = message["kapso"]
+    state = meta["status"]
+    inbound = state == "received"
+    if (
+        state not in ("received", "sent", "delivered", "failed", "read")
+        or event != "whatsapp.message." + state
+        or meta["direction"] != ("inbound" if inbound else "outbound")
+        or payload["phone_number_id"] != getenv("KAPSO_PHONE_NUMBER_ID")
+    ):
+        raise ValueError("Unexpected notification")
+    sender = message["from" if inbound else "to"]
+    mid = message["id"]
+    if (
+        not isinstance(mid, str)
+        or not mid.strip()
+        or len(mid) > 512
+        or not E164.fullmatch("+" + sender)
+    ):
+        raise ValueError("Invalid message")
+    if inbound and message["type"] == "text":
+        if message["text"]["body"].strip().casefold() in (
+            "stop",
+            "unsubscribe",
+            "band karo",
+        ):
+            state = "revoked"
+    return [("+" + sender, fingerprint(mid), state)]
+
+
+def normalize(raw: bytes, signature: str | None, event: str | None = None):
+    """Verify native v2 and forwarded Meta events before parsing any untrusted content."""
     secret = getenv("KAPSO_WEBHOOK_SECRET")
     if not verify_webhook_signature(raw, signature, secret):
         raise PermissionError("Invalid signature")
     payload = json.loads(raw)
+    if "message" in payload:
+        return _native_event(payload, event)
     if payload["object"] != "whatsapp_business_account":
         raise ValueError("Invalid object")
     events = []
