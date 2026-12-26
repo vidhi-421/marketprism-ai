@@ -10,9 +10,18 @@ import numpy as np
 import pandas as pd
 
 from app.services import conformal as cf
+from app.services.ensemble import validation_vote
 from app.services.history_pipeline import validate_calendar
 from app.services.quality import valid_isin
-from app.services.quant import HORIZONS, VERSION, experiment, matrix, readiness
+from app.services.quant import (
+    BASE,
+    HORIZONS,
+    VERSION,
+    experiment,
+    matrix,
+    readiness,
+    scores,
+)
 
 DATASETS = {
     "timontunes/nse-india-adjusted-equity-panel": "CC BY-NC 4.0",
@@ -113,6 +122,22 @@ def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
             raise ValueError("Inconsistent identity")
         if str(record.get("adjusted", "")).lower() not in ("1", "true", "verified"):
             proof = False
+        # A supplied event cannot be used before its disclosure or effective date.
+        for field in ("actionknownon", "actionavailableat", "actioneffectivedate"):
+            if (
+                field in record
+                and not pd.isna(record[field])
+                and session(record[field]) > day
+            ):
+                raise ValueError("Future corporate action")
+        if "adjustmentfactor" in record:
+            factor = float(record["adjustmentfactor"])
+            if not np.isfinite(factor) or factor <= 0:
+                raise ValueError("Invalid adjustment factor")
+            if factor != 1 and any(
+                pd.isna(record.get(k)) for k in ("actionknownon", "actioneffectivedate")
+            ):
+                proof = False
         raw = {k: float(record[k]) for k in required - {"date"}}
         if (
             not all(np.isfinite(v) and v > 0 for v in raw.values())
@@ -161,7 +186,27 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
     key = report["selected"]
     pred = expected[key]
     actual = y[test]
-    for k, p in probs.items():
+    # Research comparator only. The release candidate is frozen before diagnostics.
+    a, b = report["split_bounds"]["validation"]
+    members = {k: p for k, p in probs.items() if k not in BASE}
+    vote, weights = validation_vote(members, y > 0, slice(a, b + 1))
+    report["ensemble_weights"] = {
+        k: v / sum(weights.values()) for k, v in weights.items()
+    }
+    estimate = np.average(
+        [expected[k] for k in members], axis=0, weights=[weights[k] for k in members]
+    )
+    # Empirical residual band only. The weights postdate residual calibration.
+    low_offset, high_offset = np.quantile(y[cal] - estimate[cal], [0.05, 0.95])
+    report["holdout"]["ensemble"] = scores(
+        actual,
+        vote[test],
+        estimate[test],
+        estimate[test] + low_offset,
+        estimate[test] + high_offset,
+    )
+    report["holdout"]["ensemble"]["interval_method"] = "empirical_diagnostic_only"
+    for k, p in {**probs, "ensemble": vote}.items():
         metrics = cf.compute_classification_report(actual > 0, p[test])
         for field in (
             "ece",
@@ -180,6 +225,19 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
         if len(actual) >= 2 * block
         else None
     )
+    report["baseline_deltas"] = {
+        k: {
+            base: {
+                "brier_improvement": report["holdout"][base]["brier"]
+                - metrics["brier"],
+                "accuracy_improvement": metrics["accuracy"]
+                - report["holdout"][base]["accuracy"],
+            }
+            for base in BASE
+        }
+        for k, metrics in report["holdout"].items()
+        if k not in BASE
+    }
     report["risk_coverage"] = cf.risk_coverage_curve(actual > 0, probs[key][test])
     residual = abs(y[cal] - pred[cal])
     q = cf.weighted_conformal_quantile(residual)
@@ -196,10 +254,12 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
         .predict(z)
         for a in (0.05, 0.95)
     ]
-    if np.all(low <= high):
+    if np.all(low[cal] <= high[cal]) and np.all(low[test] <= high[test]):
         intervals["cqr"] = cf.cqr_predict(
             cf.cqr_fit(y[cal], low[cal], high[cal]), low[test], high[test]
         )
+    else:
+        report["reasons"].append("crossed_quantiles")
     report["intervals"] = {}
     for name, (lo, hi) in intervals.items():
         lo, hi = np.asarray(lo), np.asarray(hi)
@@ -220,8 +280,6 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
             report["reasons"].append("poor_coverage_" + name)
     if not np.isfinite(split["q_hat"]) or 2 * split["q_hat"] > width:
         report["reasons"].append("interval_too_wide")
-    if report["holdout"][key]["ece"] > 0.1:
-        report["reasons"].append("calibration_error")
     report["screened_fraction"] = float(
         np.mean(np.maximum(probs[key][test], 1 - probs[key][test]) < 0.6)
     )

@@ -10,6 +10,7 @@ from statistics import fmean
 
 import numpy as np
 
+from app.services.conformal import compute_classification_report
 from app.services.quant import (
     BASE,
     HORIZONS,
@@ -27,23 +28,12 @@ def expected_calibration_error(
     y_true: np.ndarray, probs: np.ndarray, *, n_bins: int = 10
 ) -> float | None:
     """Weighted Expected Calibration Error in [0, 1]."""
-    y = np.asarray(y_true, dtype=float)
-    p = np.asarray(probs, dtype=float)
-    if len(y) == 0 or len(y) != len(p) or n_bins < 2:
+    if n_bins < 2:
         return None
-    if not np.isfinite(y).all() or not np.isfinite(p).all():
+    try:
+        return compute_classification_report(y_true, probs, n_bins=n_bins)["ece"]
+    except ValueError:
         return None
-    edges = np.linspace(0.0, 1.0, n_bins + 1)
-    ece = 0.0
-    n = float(len(y))
-    for i in range(n_bins):
-        lo, hi = edges[i], edges[i + 1]
-        mask = (p >= lo) & (p <= hi if i == n_bins - 1 else p < hi)
-        count = int(mask.sum())
-        if count == 0:
-            continue
-        ece += (count / n) * abs(float(p[mask].mean()) - float(y[mask].mean()))
-    return float(ece)
 
 
 def soft_vote_ensemble(
@@ -64,6 +54,15 @@ def soft_vote_ensemble(
     for k, w in zip(keys, raw_w):
         out += (w / total) * np.asarray(prob_map[k], dtype=float)
     return np.clip(out, 0.0, 1.0)
+
+
+def validation_vote(members, up, validation):
+    """Freeze inverse Brier weights before seeing holdout outcomes."""
+    weights = {
+        k: 1.0 / max(float(np.mean((p[validation] - up[validation]) ** 2)), 1e-6)
+        for k, p in members.items()
+    }
+    return soft_vote_ensemble(members, weights), weights
 
 
 def metrics_by_regime(
@@ -146,13 +145,7 @@ def evaluate_ensemble_experiment(
         prob_all[key] = p_cal
         member_probs[key] = p_cal
 
-    # Weight ensemble strictly using inverse validation Brier (never peeks at holdout!)
-    val_briers = {
-        k: float(np.mean((p[validation] - up[validation]) ** 2))
-        for k, p in member_probs.items()
-    }
-    weights = {k: 1.0 / max(b, 1e-6) for k, b in val_briers.items()}
-    prob_all["ensemble"] = soft_vote_ensemble(member_probs, weights)
+    prob_all["ensemble"], weights = validation_vote(member_probs, up, validation)
 
     pos_mean = fmean(y[train][up[train] == 1])
     neg_mean = fmean(y[train][up[train] == 0])
@@ -171,7 +164,7 @@ def evaluate_ensemble_experiment(
                     expected[k][idx] + bounds[k][0],
                     expected[k][idx] + bounds[k][1],
                 ),
-                ece=expected_calibration_error(up[idx], p[idx]),
+                ece=float(compute_classification_report(up[idx], p[idx])["ece"]),
             )
             for k, p in prob_all.items()
         }

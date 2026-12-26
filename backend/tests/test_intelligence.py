@@ -19,6 +19,7 @@ from app.services.nav import metrics
 from app.services.quant import VERSION, adjusted, digest
 from app.services.releases import eligible, release, research_view, tracking
 from app.workers import intelligence as worker
+from app.workers.verify_staging import verify_quant_ledger
 
 ISIN = "INE002A01018"
 SERIES = "NSE:" + ISIN
@@ -118,6 +119,7 @@ def test_private_endpoints():
 
 
 def test_quant_db(monkeypatch, tmp_path):
+    monkeypatch.setattr(worker, "approved", lambda: True)
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
         pytest.skip("Disposable PostgreSQL required")
@@ -133,6 +135,18 @@ def test_quant_db(monkeypatch, tmp_path):
         db.execute((sql / "coverage.sql").read_text())
         db.execute((sql / "intelligence.sql").read_text())
         db.execute((sql / "releases.sql").read_text())
+        verify_quant_ledger(db)
+        with pytest.raises(ValueError, match="ledger integrity"), db.transaction():
+            db.execute(
+                "grant insert (report) on marketprism_quant.registry to marketprism_api"
+            )
+            verify_quant_ledger(db)
+        with pytest.raises(ValueError, match="ledger integrity"), db.transaction():
+            db.execute(
+                "alter table marketprism_quant.outcomes rename column version to wrong_version"
+            )
+            verify_quant_ledger(db)
+        verify_quant_ledger(db)
         file = tmp_path / "data.zip"
         with ZipFile(file, "w") as z:
             z.writestr("nav.csv", "SCHEME,DAY,NAV,SOURCE\n123,2025-01-01,15,test\n")
@@ -224,14 +238,7 @@ def test_quant_db(monkeypatch, tmp_path):
         db.execute("set local role marketprism_worker")
         (tmp_path / (sha + ".model")).write_bytes(file.read_bytes())
         day = records[-2][0]
-        report = dict(
-            selected="forest",
-            abstained=False,
-            evidence="HISTORICAL_ONLY",
-            drift_z=0,
-            probability_up=0.7,
-            expected_return=0.03,
-        )
+        report = passing_report()
         db.execute(
             "insert into marketprism_quant.registry(series,origin,horizon,version,dataset,report,artifact_sha) values(%s,%s,1,%s,%s,%s,%s)",
             (SERIES, day, VERSION, digest(records[:-1]), Jsonb(report), sha),
@@ -249,22 +256,91 @@ def test_quant_db(monkeypatch, tmp_path):
         db.rollback()
 
 
-def test_release_policy():
-    scores = dict(
-        forest=dict(brier=0.18, accuracy=0.65), logistic=dict(brier=0.22, accuracy=0.61)
-    )
-    report = dict(
+def passing_report():
+    # Explicit synthetic evidence for release mechanics, never a benchmark.
+    def split(n):
+        return dict(
+            forest=dict(
+                n=n, brier=0.18, accuracy=0.65, coverage=0.9, width=0.1, ece=0.04
+            ),
+            logistic=dict(
+                n=n, brier=0.22, accuracy=0.61, coverage=0.9, width=0.1, ece=0.04
+            ),
+            frequency=dict(brier=0.25, accuracy=0.5),
+            persistence=dict(brier=0.5, accuracy=0.5),
+        )
+
+    return dict(
         selected="forest",
+        version=VERSION,
+        horizon=1,
+        reasons=[],
+        independent_origins=120,
         abstained=False,
-        drift_z=1,
+        drift_z=0,
         evidence="HISTORICAL_ONLY",
-        validation=scores,
-        holdout=scores,
+        validation=split(89),
+        holdout=split(120),
         probability_up=0.7,
+        expected_return=0.03,
+        split_bounds=dict(
+            train=[0, 238],
+            probability=[240, 298],
+            residual=[300, 388],
+            validation=[390, 478],
+            test=[480, 599],
+        ),
+        walk_forward=[
+            dict(
+                n=40,
+                train_end=start - 160,
+                probability_start=start - 158,
+                probability_end=start - 92,
+                cal_start=start - 90,
+                cal_end=start - 2,
+                test_start=start,
+                brier=0.18,
+                accuracy=0.65,
+                coverage=0.9,
+                baseline_brier=dict(frequency=0.25, persistence=0.5),
+            )
+            for start in (480, 520, 560)
+        ],
     )
+
+
+def test_release_policy():
+    report = passing_report()
     assert eligible(report, "logistic")
     assert not eligible(report | dict(selected="logistic"), "forest")
     assert not eligible(report | dict(drift_z=4), None)
     assert not eligible(report | dict(abstained=True), None)
     assert "probability_up" not in research_view(report, False)
     assert research_view(report, True) == report
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda r: r.pop("walk_forward"),
+        lambda r: r.update(independent_origins=29),
+        lambda r: r["split_bounds"].update(residual=[299, 388]),
+        lambda r: r["walk_forward"][1].update(cal_end=519),
+        lambda r: r["walk_forward"][0].update(brier=0.25),
+        lambda r: r["holdout"]["forest"].update(ece=0.11),
+        lambda r: r["holdout"]["forest"].update(brier=float("nan")),
+        lambda r: r["validation"]["forest"].update(coverage=0.79),
+        lambda r: r["validation"]["frequency"].update(accuracy=0.65),
+        lambda r: r.update(reasons=["expired"]),
+    ],
+)
+def test_ineligible_despite_passing_summary(mutation):
+    report = passing_report()
+    mutation(report)
+    assert not eligible(report, None)
+
+
+def test_no_training_without_approval(monkeypatch, tmp_path):
+    monkeypatch.delenv("REAL_DATASET_LICENSE_APPROVED", raising=False)
+    with pytest.raises(PermissionError, match="REAL_TRAINING_BLOCKED"):
+        worker.run(None, SERIES, tmp_path)

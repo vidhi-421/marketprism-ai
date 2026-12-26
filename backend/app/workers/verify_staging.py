@@ -55,6 +55,46 @@ def verify_indexes(db):
         raise ValueError("Monitoring index definition drift")
 
 
+def verify_quant_ledger(db):
+    """Inspect optional ledger metadata only. Never select observations or reports."""
+    if not db.execute(
+        "select to_regnamespace('marketprism_quant') is not null"
+    ).fetchone()[0]:
+        return
+    rows = db.execute("""
+        select c.relname, c.relrowsecurity,
+            has_table_privilege('marketprism_api',c.oid,'SELECT'),
+            has_any_column_privilege('marketprism_api',c.oid,'INSERT,UPDATE'),
+            has_table_privilege('marketprism_worker',c.oid,'INSERT'),
+            exists(select from pg_constraint k where k.conrelid=c.oid and k.contype='p'
+                and k.convalidated and pg_get_constraintdef(k.oid)=case when c.relname='releases'
+                    then 'PRIMARY KEY (id)' else 'PRIMARY KEY (series, origin, horizon, version)' end),
+            exists(select from pg_constraint f where f.conrelid=c.oid and f.contype='f'
+                and f.confrelid=to_regclass('marketprism_quant.registry') and f.convalidated
+                and f.confdeltype='a' and f.confupdtype='a'
+                and array(select a.attname::text from unnest(f.conkey) with ordinality u(num,pos)
+                    join pg_attribute a on a.attrelid=f.conrelid and a.attnum=u.num order by pos)
+                    = array['series','origin','horizon','version']
+                and array(select a.attname::text from unnest(f.confkey) with ordinality u(num,pos)
+                    join pg_attribute a on a.attrelid=f.confrelid and a.attnum=u.num order by pos)
+                    = array['series','origin','horizon','version'])
+        from pg_class c where c.relnamespace=to_regnamespace('marketprism_quant')
+            and c.relkind='r' and c.relname in ('registry','outcomes','releases')
+    """).fetchall()
+    if not {"registry", "outcomes"}.issubset({row[0] for row in rows}):
+        raise ValueError("Incomplete quant ledger")
+    for name, rls, read, write, append, primary, linked in rows:
+        if not (
+            rls
+            and read
+            and not write
+            and append
+            and primary
+            and (name == "registry" or linked)
+        ):
+            raise ValueError("Quant ledger integrity drift")
+
+
 def verify_catalog(db):
     from app.db.store import verify
 
@@ -64,6 +104,7 @@ def verify_catalog(db):
         raise ValueError("Restricted API role required")
     verify(db)
     verify_indexes(db)
+    verify_quant_ledger(db)
     if db.execute("""
         select exists(select from pg_auth_members m join pg_roles r on m.member=r.oid
             where r.rolname in ('marketprism_api','marketprism_worker'))

@@ -85,3 +85,15 @@ For the verification totals see [READINESS](../../READINESS.md).
 [Split conformal](https://arxiv.org/abs/2107.07511) relies on exchangeability.
 [Time weighting](https://arxiv.org/abs/2202.13415) alone cannot establish
 nominal coverage under arbitrary market drift.
+
+## Daily v3 evidence review
+
+| Component | Verified status |
+|---|---|
+| Baselines and calibration | PASS on fixtures. Both validation and holdout must improve accuracy and Brier over frequency and persistence. Require ECE at most 0.10, finite positive width and at least 80% empirical split coverage for nominal 90% intervals. MCE is diagnostic. |
+| Stability and leakage | PASS on fixtures. Each of three chronological refits must improve Brier against both baselines and reach 80% coverage. Recheck purged fold boundaries, at least 30 horizon-spaced holdout origins and class support during fitting. Spacing does not prove independence. |
+| Registry | PASS locally. Recheck split and fold evidence before promotion. Missing or contradictory evidence blocks approval. Keep older model versions separate. |
+| Kaggle | PASS on fixtures. Validation-only soft vote, baseline differences, split, weighted, adaptive and CQR diagnostics, reliability bins and moving blocks. Real metrics BLOCKED. |
+| Staging | NOT TESTED remotely. Local catalog fixtures exercise optional ledger key and permission drift. |
+
+The [benchmark report](../../KAGGLE_INTEGRATION_REPORT.md) records observation thresholds and approval requirements.

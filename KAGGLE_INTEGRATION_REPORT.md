@@ -1,7 +1,43 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
-**Date:** 2026-12-25
-**Repository:** `https://github.com/vidhi-421/marketprism-ai` (`main`, base commit `43cb2f49cfa9126661e1f5016003108821dff781`)
+## Gated benchmark review from main 14404e3
+
+**REAL_TRAINING_BLOCKED.** Neither approval was enabled. This review used local
+synthetic fixtures only, with no cloud job, dataset download or promotion.
+The dated cloud evidence below is historical and was not reverified here.
+
+| Horizon | Minimum sessions for fitting | Minimum sessions for evidence | Real metrics | Promotion |
+|---|---:|---:|---|---|
+| 1D | 374 | 374 | NOT MEASURED | INSUFFICIENT_EVIDENCE |
+| 5D | 394 | 780 | NOT MEASURED | INSUFFICIENT_EVIDENCE |
+| 20D | 469 | 2,970 | NOT MEASURED | INSUFFICIENT_EVIDENCE |
+| 60D | 774 | 8,810 | NOT MEASURED | INSUFFICIENT_EVIDENCE |
+
+These are structural minimums per series from `quant.readiness(0)`. Class
+balance, complete sessions and point-in-time evidence remain mandatory.
+Accuracy, precision, recall, F1, MAE, RMSE, Brier, ECE, MCE, coverage,
+width, drawdown, risk-coverage and abstention are all unmeasured on real data.
+
+The private job uses `daily-purged-v3`. It compares logistic regression,
+random forest and installed XGBoost/LightGBM families with frequency and
+persistence. The validation-weighted soft vote is an additional holdout
+comparator. Its empirical residual band has no conformal guarantee. Only
+the validation-selected individual family is refit in three purged folds.
+The confidence screen measures withheld origins at 0.60. The job abstention
+rate counts withheld horizons. Drawdown describes the underlying asset.
+
+Before a private CPU run, independently check license scope, original source,
+version-to-digest mapping, official calendar and adjusted price lineage.
+Pin the file SHA-256, ordered sessions and instrument. Verify availability
+at the daily cutoff and action disclosure/effective dates with source evidence.
+Date-level checks cannot prove intraday availability. Digest verification
+cannot establish rights or independently verify vendor metadata. Keep both
+approval flags off until review. A private result never promotes a model.
+
+## Historical integration record
+
+**Original base** 43cb2f49
+
 **Detailed Dataset Scoring:** [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX.md)
 **Cloud Assets:** `kaggle/`, `backend/app/workers/kaggle_cloud.py`, `backend/tests/test_kaggle_cloud.py`
 
@@ -86,7 +122,7 @@ Full scoring lives in [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX
 3. Explicitly authorize setting `ALLOW_REAL_MARKET_TRAINING=true` and `REAL_DATASET_LICENSE_APPROVED=true` after cloud-only schema/missingness/leakage inspection.
 4. For **commercial production**, continue deferring real-data acquisition to an authorized licensed provider (e.g., Upstox integration stage + commercial vendor licensing).
 
-> Note on **90% accuracy target:** In noisy liquid equity markets, sustained out-of-sample 90% directional accuracy is extremely unlikely on raw daily returns. MarketPrism treats 90% strictly as an experimental research ceiling/target — promotion remains governed by genuine out-of-sample Brier/accuracy dominance over both naive baselines, calibrated uncertainty, >= 80% interval coverage, >= 30 independent holdout origins, and selective abstention.
+> No target accuracy is assumed. Qualification uses predeclared gates and independent evaluation.
 
 ## Current benchmark stage
 

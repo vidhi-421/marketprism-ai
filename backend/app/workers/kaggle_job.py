@@ -149,6 +149,7 @@ def bundle(config):
         "services/conformal",
         "services/technical",
         "services/quant",
+        "services/ensemble",
         "services/kaggle_research",
         "workers/kaggle_cloud",
         "workers/kaggle_job",

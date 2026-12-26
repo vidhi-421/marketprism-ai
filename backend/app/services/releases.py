@@ -1,29 +1,81 @@
 """Explicit research releases. Never restore stale probabilities after rollback."""
 
 from hashlib import sha256
+from math import isfinite
 
-from app.services.quant import VERSION
+from app.services.quant import (
+    HORIZONS,
+    VERSION,
+    _quality,
+    benchmark_failures,
+    fold_stable,
+)
 
 
 def eligible(report, incumbent):
-    if (
-        report.get("abstained") is not False
-        or report.get("drift_z", 4) > 3
-        or report.get("evidence") != "HISTORICAL_ONLY"
-    ):
-        return False
-    key = report["selected"]
-    if incumbent and incumbent != key:
-        # Compare both families on the identical candidate windows.
-        for split in ("validation", "holdout"):
-            scores = report[split]
+    """Recheck evidence at promotion even if a stored summary says it passed."""
+    try:
+        h = report["horizon"]
+        key = report["selected"]
+        if (
+            h not in HORIZONS
+            or type(h) is not int
+            or report["version"] != VERSION
+            or key not in ("logistic", "forest", "lightgbm", "xgboost")
+            or report["abstained"] is not False
+            or report["reasons"] != []
+            or not 0 <= report["drift_z"] <= 3
+            or report["evidence"] != "HISTORICAL_ONLY"
+            or not 0 <= report["probability_up"] <= 1
+            or 0.4 < report["probability_up"] < 0.6
+            or not isfinite(report["expected_return"])
+        ):
+            return False
+        bounds = report["split_bounds"]
+        previous = -h - 1
+        for name in ("train", "probability", "residual", "validation", "test"):
+            start, end = bounds[name]
             if (
-                incumbent not in scores
-                or scores[key]["brier"] >= scores[incumbent]["brier"]
-                or scores[key]["accuracy"] < scores[incumbent]["accuracy"]
+                type(start) is not int
+                or type(end) is not int
+                or start <= previous + h
+                or end - start + 1 < (120 if name == "train" else 40)
             ):
                 return False
-    return True
+            previous = end
+        origins = (end - start) // h + 1
+        if origins < 30 or origins != report["independent_origins"]:
+            return False
+        for name in ("validation", "holdout"):
+            split = report[name]
+            a, b = bounds["test" if name == "holdout" else name]
+            if split[key]["n"] != b - a + 1 or benchmark_failures(split, key):
+                return False
+            if incumbent and incumbent != key:
+                loss, acc = _quality(split[key])
+                other_loss, other_acc = _quality(split[incumbent])
+                if loss >= other_loss or acc < other_acc:
+                    return False
+        if len(report["walk_forward"]) != 3:
+            return False
+        for fold in report["walk_forward"]:
+            if (
+                fold.get("abstained")
+                or fold["test_start"] != start
+                or fold["n"] <= 0
+                or fold["train_end"] < 119
+                or fold["train_end"] + h >= fold["probability_start"]
+                or fold["probability_end"] - fold["probability_start"] < 39
+                or fold["probability_end"] + h >= fold["cal_start"]
+                or fold["cal_end"] - fold["cal_start"] < 39
+                or fold["cal_end"] + h >= start
+                or not fold_stable(fold)
+            ):
+                return False
+            start += fold["n"]
+        return start == end + 1
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return False
 
 
 def release(db, series, h, root, origin, rollback=False):
@@ -57,7 +109,11 @@ def release(db, series, h, root, origin, rollback=False):
 
         current = candidate(origin)
         incumbent = candidate(stack[-1])[0]["selected"] if stack else None
-        if not current or not eligible(current[0], incumbent):
+        if (
+            not current
+            or current[0].get("horizon") != h
+            or not eligible(current[0], incumbent)
+        ):
             return False
         checksum = current[1]
         if (

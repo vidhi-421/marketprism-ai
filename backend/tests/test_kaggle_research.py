@@ -111,6 +111,16 @@ def test_fixture_only(monkeypatch):
     daily = report["horizons"]["1D"]
     assert "interval_too_wide" in daily["reasons"] and "interval90" not in daily
     assert 0 <= daily["holdout"]["logistic"]["ece"] <= 1
+    assert sum(daily["ensemble_weights"].values()) == pytest.approx(1)
+    assert "ensemble" in daily["baseline_deltas"]
+    for model, deltas in daily["baseline_deltas"].items():
+        metrics = daily["holdout"][model]
+        assert 0 <= metrics["ece"] <= metrics["mce"] + 1e-12
+        assert metrics["width"] > 0
+        for base, delta in deltas.items():
+            assert delta["brier_improvement"] == pytest.approx(
+                daily["holdout"][base]["brier"] - metrics["brier"]
+            )
     assert -1 < daily["holdout_asset_max_drawdown"] <= 0
     assert set(daily["intervals"]) == {"weighted", "aci", "cqr", "split"}
     assert report["horizons"]["60D"]["missing_fit"] > 0
@@ -278,3 +288,19 @@ def test_reject_mismatched_calendar_on_download(monkeypatch, tmp_path):
         job.submit(cfg, "tester", tmp_path, api=fake)
     state = cloud.load_checkpoint(tmp_path / "state.json")
     assert state["status"] == "pending" and "report" not in state
+
+
+def test_action_evidence_and_vote_cutoff():
+    from app.services.ensemble import validation_vote
+
+    frame = data(3)
+    frame["adjustment_factor"] = 2
+    assert audit(frame)[1]["status"] == "PARTIAL"
+    frame["action_known_on"] = "2020-01-02"
+    with pytest.raises(ValueError, match="Future corporate action"):
+        audit(frame)
+    members = {"a": np.array([0.1, 0.8, 0.4]), "b": np.array([0.2, 0.6, 0.9])}
+    first = validation_vote(members, np.array([0, 1, 1]), slice(0, 2))
+    second = validation_vote(members, np.array([0, 1, 0]), slice(0, 2))
+    assert first[1] == second[1]
+    np.testing.assert_array_equal(first[0], second[0])

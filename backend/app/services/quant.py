@@ -7,9 +7,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from app.services import conformal as cf
 from app.services.technical import WINDOW, features
 
-VERSION = "daily-purged-v2"
+VERSION = "daily-purged-v3"
 SEED = 421
 HORIZONS = (1, 5, 20, 60)
 BASE = ("frequency", "persistence")
@@ -145,6 +146,7 @@ def scores(actual, p, est, lo, hi):
         brier=float(np.mean((p - up) ** 2)),
         mae=float(np.mean(abs(est - actual))),
         rmse=float(np.mean((est - actual) ** 2) ** 0.5),
+        width=float(np.mean(hi - lo)),
         coverage=float(np.mean((actual >= lo) & (actual <= hi))),
     )
 
@@ -173,6 +175,42 @@ def models():
     except ImportError:
         pass
     return options
+
+
+def _quality(metrics):
+    for field in ("accuracy", "brier"):
+        v = metrics[field]
+        if type(v) not in (float, int) or not 0 <= v <= 1:
+            raise ValueError("Invalid score")
+    return metrics["brier"], metrics["accuracy"]
+
+
+def benchmark_failures(split, key):
+    """Apply identical strict comparisons in evaluation and registry review."""
+    current = split[key]
+    loss, accuracy = _quality(current)
+    reasons = []
+    for baseline in BASE:
+        other_loss, other_accuracy = _quality(split[baseline])
+        if loss >= other_loss or accuracy <= other_accuracy:
+            reasons.append("baseline_not_beaten")
+            break
+    if not 0.8 <= current["coverage"] <= 1:
+        reasons.append("poor_interval_coverage")
+    if not 0 <= current["ece"] <= 0.10:
+        reasons.append("calibration_error")
+    if not 0 < current["width"] or not np.isfinite(current["width"]):
+        reasons.append("invalid_interval")
+    return reasons
+
+
+def fold_stable(fold):
+    """Require improving Brier vs both naive forecasts in every refit."""
+    loss, _ = _quality(fold)
+    return (
+        all(0 <= loss < fold["baseline_brier"][k] <= 1 for k in BASE)
+        and 0.8 <= fold["coverage"] <= 1
+    )
 
 
 def experiment(
@@ -236,12 +274,13 @@ def experiment(
     positive = fmean(y[train][up[train] == 1])
     negative = fmean(y[train][up[train] == 0])
     expected = {k: negative + p * (positive - negative) for k, p in probability.items()}
-    bounds = {
-        k: np.quantile(y[cal] - r[cal], [0.05, 0.95]) for k, r in expected.items()
-    }
+    bounds = {}
+    for k, estimate in expected.items():
+        radius = cf.split_conformal_fit(y[cal], estimate[cal])["q_hat"]
+        bounds[k] = np.array([-radius, radius])
 
     def evaluate(idx):
-        return {
+        results = {
             k: scores(
                 y[idx],
                 p[idx],
@@ -252,6 +291,12 @@ def experiment(
             for k, p in probability.items()
         }
 
+        for k, predictions in probability.items():
+            report = cf.compute_classification_report(up[idx], predictions[idx])
+            for field in ("ece", "mce"):
+                results[k][field] = report[field]
+        return results
+
     validation_scores = evaluate(validation)
     best = min(candidates, key=lambda k: validation_scores[k]["brier"])
     holdout = evaluate(test)
@@ -260,12 +305,7 @@ def experiment(
     lo, hi = map(float, bounds[best] + r)
     reasons = [] if targets is None else ["evaluation_only"]
     for split in (validation_scores, holdout):
-        if split[best]["brier"] >= min(split[k]["brier"] for k in BASE) or split[best][
-            "accuracy"
-        ] <= max(split[k]["accuracy"] for k in BASE):
-            reasons.append("baseline_not_beaten")
-        if split[best]["coverage"] < 0.8:
-            reasons.append("poor_interval_coverage")
+        reasons.extend(benchmark_failures(split, best))
     if len(test[::h]) < 30:
         reasons.append("insufficient_independent_origins")
     if drift > 3:
@@ -304,10 +344,19 @@ def experiment(
         avg_up = fmean(y[past][up[past] == 1])
         avg_down = fmean(y[past][up[past] == 0])
         estimate = avg_down + prob * (avg_up - avg_down)
-        low, high = np.quantile(y[recent] - estimate[recent], [0.05, 0.95])
+        high = cf.split_conformal_fit(y[recent], estimate[recent])["q_hat"]
+        low = -high
         folds.append(
             dict(
                 train_end=int(past[-1]),
+                probability_start=int(fold_cal[0]),
+                probability_end=int(fold_cal[-1]),
+                baseline_brier={
+                    "frequency": float(np.mean((up[past].mean() - up[block]) ** 2)),
+                    "persistence": float(
+                        np.mean((probability["persistence"][block] - up[block]) ** 2)
+                    ),
+                },
                 cal_start=int(recent[0]),
                 cal_end=int(recent[-1]),
                 test_start=int(block[0]),
@@ -320,6 +369,8 @@ def experiment(
                 ),
             )
         )
+        if not fold_stable(folds[-1]):
+            reasons.append("unstable_walk_forward")
     result: dict = dict(
         version=VERSION,
         seed=SEED,

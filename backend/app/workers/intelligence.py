@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 
 from app.adapters.exchanges import Prices, field, identity, rows, today
 from app.db.store import connection
+from app.services.kaggle_research import approved
 from app.services.quant import (
     HORIZONS,
     VERSION,
@@ -220,13 +221,15 @@ def record_outcomes(db, series, records, bars):
 
 
 def run(db, series, root, evaluate_only=False):
+    if not evaluate_only and not approved():
+        raise PermissionError("REAL_TRAINING_BLOCKED")
     records = dataset(db, series)
     bars, sectors = adjusted(records)
     origin = records[-1][0]
     record_outcomes(db, series, records, bars)
     if evaluate_only:
         return
-    if (today() - origin).days > 3:
+    if not 0 <= (today() - origin).days <= 3:
         raise ValueError("Stale archive")
     stamp = digest(records)
     last = db.execute(
@@ -325,6 +328,8 @@ def main():
     parser.add_argument("--file", type=Path)
     parser.add_argument("--sha256")
     args = parser.parse_args()
+    if args.command in ("train", "cycle", "promote") and not approved():
+        raise SystemExit("REAL_TRAINING_BLOCKED")
     with connection(
         migration=args.command in ("install", "install-releases"), worker=True
     ) as db:
@@ -343,10 +348,13 @@ def main():
             if args.command == "promote":
                 data = dataset(db, args.series)
                 origin = data[-1][0]
-                if (today() - origin).days > 3 or not db.execute(
-                    "select 1 from marketprism_quant.registry where series=%s and horizon=%s and version=%s and origin=%s and dataset=%s",
-                    (args.series, args.horizon, VERSION, origin, digest(data)),
-                ).fetchone():
+                if (
+                    not 0 <= (today() - origin).days <= 3
+                    or not db.execute(
+                        "select 1 from marketprism_quant.registry where series=%s and horizon=%s and version=%s and origin=%s and dataset=%s",
+                        (args.series, args.horizon, VERSION, origin, digest(data)),
+                    ).fetchone()
+                ):
                     raise ValueError("Stale or unmatched candidate")
             print(
                 "Changed",

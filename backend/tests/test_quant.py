@@ -92,6 +92,7 @@ def test_worker_persists_fitted_fixture(tmp_path, monkeypatch):
     db.execute.return_value.fetchall.return_value = []
     monkeypatch.setattr(intelligence, "today", lambda: records[-1][0])
     monkeypatch.setattr(intelligence, "dataset", lambda *_: records)
+    monkeypatch.setattr(intelligence, "approved", lambda: True)
     intelligence.run(db, "NSE:FIXTURE", tmp_path)
     writes = [
         args
