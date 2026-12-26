@@ -52,3 +52,13 @@ From backend run `python -m pytest -q tests/test_kaggle_cloud.py tests/test_kagg
 Supply sessions as strictly increasing, unique YYYY-MM-DD dates. The job rejects noncanonical, duplicate, out-of-order or future dates before submission. Prepare the calendar independently from the observations. An internally consistent file alone cannot establish exchange completeness.
 
 The private report includes calendar_sha256, calendar_sessions and interval_width_limit. The calendar digest covers ASCII dates separated by LF with a final LF. The downloader checks these values alongside the selected security, source, dataset, version, license tag and input hash. A mismatch prevents checkpoint publication. Preserve the prior approved checkpoint separately and review the private job before retrying. Older reports without these fields cannot satisfy the new download checks.
+
+## Feature availability check
+
+For optional `sector_index` include `sector_available_at` on every row.
+Without it the audit is PARTIAL and the private job withholds training.
+Use full timezone-aware publication timestamps and an independently reviewed
+`available_at` feature cutoff. Later sector or action disclosures on the same
+session are rejected when both times are supplied. Naive times use IST.
+Date-only inputs establish session order only. Verify within-day availability
+independently before signing off. See [dataset approval](../DATASET_ACQUISITION_CHECKLIST.md).

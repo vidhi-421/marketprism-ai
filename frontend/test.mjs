@@ -275,7 +275,7 @@ test("breakoutLabel formats structure states honestly", () => {
 });
 
 import { MLDashboard, researchSummary } from "./src/ml.js";
-import { QuantPanel } from "./src/quant.js";
+import { QuantPanel, verifiedForecast } from "./src/quant.js";
 
 test("research and waiting states never manufacture forecasts", () => {
   for (const state of ["RESEARCH_ONLY", "REAL_DATA_PENDING", "INSUFFICIENT_EVIDENCE"])
@@ -326,4 +326,17 @@ test("replay isolates current forecasts and historical outcomes stay on their ow
     if (old) globalThis.document = old;
     else delete globalThis.document;
   }
+});
+
+test("private forecast values require the selected listing, horizon and valid evidence", () => {
+  const item = { exchange: "NSE", isin: "fixture" };
+  const card = { ...item, horizon: "1D", model_version: "fixture", data_status: "RESEARCH_ONLY",
+    source_timestamp: "2025-01-01", evidence: "HISTORICAL_ONLY", abstained: false,
+    probability_up: 0.7, probability_down: 0.3, confidence: 0.7, expected_return_pct: 2,
+    interval90: [-0.01, 0.05], downside_risk: 0.01 };
+  assert.equal(verifiedForecast(card, item, "1D"), card);
+  for (const change of [{ isin: "other" }, { exchange: "BSE" }, { horizon: "5D" },
+    { data_status: "STALE" }, { data_status: "LIVE" }, { probability_up: 1.1 },
+    { evidence: "INSUFFICIENT_EVIDENCE" }, { interval90: [1, -1] }, { confidence: null }])
+    assert.equal(verifiedForecast({ ...card, ...change }, item, "1D"), null);
 });

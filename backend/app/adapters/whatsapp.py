@@ -7,17 +7,16 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import uuid4
 
-APPROVED_TEMPLATES = frozenset(
-    {
-        "morning_market_summary_v1",
-        "evening_market_summary_v1",
-        "watchlist_event_v1",
-        "forecast_update_v1",
-        "news_event_v1",
-        "weekly_research_report_v1",
-        "monthly_financial_summary_v1",
-    }
-)
+CATEGORY_TEMPLATES = {
+    "morning_summary": "morning_market_summary_v1",
+    "evening_summary": "evening_market_summary_v1",
+    "watchlist": "watchlist_event_v1",
+    "news": "news_event_v1",
+    "forecast_revision": "forecast_update_v1",
+    "weekly_report": "weekly_research_report_v1",
+    "monthly_summary": "monthly_financial_summary_v1",
+}
+APPROVED_TEMPLATES = frozenset(CATEGORY_TEMPLATES.values())
 
 
 def mask_phone(phone: str | None) -> str:

@@ -4,33 +4,25 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
+from collections import Counter
 from datetime import UTC, datetime, time
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, StrictBool, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
-from app.adapters.whatsapp import APPROVED_TEMPLATES, WhatsAppTransport
+from app.adapters.whatsapp import CATEGORY_TEMPLATES, WhatsAppTransport
 
 IST = ZoneInfo("Asia/Kolkata")
 HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
-CATEGORIES = frozenset(
-    {
-        "morning_summary",
-        "evening_summary",
-        "watchlist",
-        "news",
-        "forecast_revision",
-        "weekly_report",
-        "monthly_summary",
-    }
-)
+CATEGORIES = frozenset(CATEGORY_TEMPLATES)
 
 
 class NotificationPreference(BaseModel, extra="forbid"):
-    user_id: str = Field(min_length=1, max_length=64)
+    user_id: str = Field(min_length=1, max_length=64, pattern=r"^[^:]+$")
     phone_e164: str | None = None
     phone_verified: StrictBool = False
     consent: StrictBool = False
@@ -82,12 +74,11 @@ class SharedEvent(BaseModel, extra="forbid"):
             raise ValueError("Unsupported event category")
         return value
 
-    @field_validator("template")
-    @classmethod
-    def check_tpl(cls, value: str) -> str:
-        if value not in APPROVED_TEMPLATES:
-            raise ValueError("Unapproved template")
-        return value
+    @model_validator(mode="after")
+    def check_scope(self):
+        if self.template != CATEGORY_TEMPLATES[self.category]:
+            raise ValueError("Template outside consent category")
+        return self
 
 
 def _parse_hhmm(value: str) -> time:
@@ -146,12 +137,15 @@ def fan_out_event(
         raise ValueError("Timezone-aware timestamp required")
     if transport.live_enabled is not False:
         raise ValueError("Only inactive mock transport is supported")
-    if not 0 <= max_retries <= 3:
+    if type(max_retries) is not int or not 0 <= max_retries <= 3:
         raise ValueError("Invalid retry bound")
     outcomes: list[dict] = []
+    attempts = 0
     spent = global_spent_inr
     for sub in subscribers:
         key = f"{sub.user_id}:{event.event_id}"
+        if key.startswith("quota:"):
+            key = ":" + key
         if key in seen_keys:
             outcomes.append(dict(user_id=sub.user_id, status="duplicate"))
             continue
@@ -166,7 +160,12 @@ def fan_out_event(
         if event.category not in sub.categories:
             outcomes.append(dict(user_id=sub.user_id, status="skipped_category"))
             continue
-        if event.isin and sub.watchlist_isins and event.isin not in sub.watchlist_isins:
+        if (
+            event.category == "watchlist"
+            and (not event.isin or event.isin not in sub.watchlist_isins)
+        ) or (
+            event.isin and sub.watchlist_isins and event.isin not in sub.watchlist_isins
+        ):
             outcomes.append(dict(user_id=sub.user_id, status="skipped_watchlist"))
             continue
         if is_quiet_hour(clock, sub.quiet_start_ist, sub.quiet_end_ist):
@@ -189,7 +188,8 @@ def fan_out_event(
         last_err = None
         for _ in range(1 + max_retries):
             try:
-                receipt = transport.send_template(
+                attempts += 1
+                response = transport.send_template(
                     user_id=sub.user_id,
                     phone_e164=sub.phone_e164,
                     template=event.template,
@@ -197,10 +197,26 @@ def fan_out_event(
                     body=body,
                     idempotency_key=key,
                 )
-                last_err = None
-                break
+            except (TimeoutError, ConnectionError):
+                last_err = "mock_transport_failed"
+                continue
             except Exception:
                 last_err = "mock_transport_failed"
+                break
+            if (
+                not isinstance(response, dict)
+                or response.get("status") != "mock_sent"
+                or response.get("live_delivered") is not False
+                or response.get("cost_inr") != 0
+                or response.get("user_id") != sub.user_id
+                or response.get("idempotency_key") != key
+                or not isinstance(response.get("receipt_id"), str)
+                or not re.fullmatch(r"mock-[0-9a-f-]{36}", response["receipt_id"])
+            ):
+                last_err = "invalid_mock_receipt"
+                break
+            receipt = response
+            break
         if receipt is not None:
             seen_keys.add(key)
             seen_keys.add(quota + event.event_id)
@@ -217,4 +233,10 @@ def fan_out_event(
             )
         else:
             outcomes.append(dict(user_id=sub.user_id, status="failed", error=last_err))
+    logging.getLogger(__name__).info(
+        "notification preview category=%s attempts=%d outcomes=%s delivery_enabled=false",
+        event.category,
+        attempts,
+        dict(Counter(o["status"] for o in outcomes)),
+    )
     return outcomes

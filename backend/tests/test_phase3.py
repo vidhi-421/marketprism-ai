@@ -349,3 +349,58 @@ def test_private_archive_cards(monkeypatch):
         "forecast_expired"
     ]
     assert stale["probability_up"] is None
+
+
+def test_mock_receipt_scope_failures_and_redacted_audit(caplog):
+    from unittest.mock import Mock
+
+    pref = NotificationPreference(
+        user_id="fixture-user",
+        phone_e164="+1" + "0" * 10,
+        consent=True,
+        phone_verified=True,
+        categories=["watchlist"],
+    )
+    event = SharedEvent(
+        event_id="private-id",
+        category="watchlist",
+        template="watchlist_event_v1",
+        english_body="Private text",
+        hinglish_body="Private text",
+        isin="fixture",
+    )
+    with pytest.raises(ValueError, match="consent category"):
+        SharedEvent.model_validate(event.model_dump() | {"template": "news_event_v1"})
+    now = datetime(2025, 1, 2, 5, tzinfo=UTC)
+    seen = set()
+    transport = Mock(live_enabled=False)
+    assert (
+        fan_out_event(event, [pref], transport, seen, now=now)[0]["status"]
+        == "skipped_watchlist"
+    )
+    transport.send_template.assert_not_called()
+    pref.watchlist_isins = ["fixture"]
+    caplog.set_level("INFO", logger="app.services.notifications")
+    transport.send_template.return_value = {
+        "status": "mock_sent",
+        "live_delivered": True,
+    }
+    assert (
+        fan_out_event(event, [pref], transport, seen, now=now)[0]["error"]
+        == "invalid_mock_receipt"
+    )
+    assert not seen and transport.send_template.call_count == 1
+    transport.send_template.side_effect = ValueError("Private detail")
+    assert (
+        fan_out_event(event, [pref], transport, seen, now=now)[0]["status"] == "failed"
+    )
+    assert not seen and transport.send_template.call_count == 2
+    assert (
+        fan_out_event(event, [pref], MockWhatsAppTransport(), seen, now=now)[0][
+            "status"
+        ]
+        == "mock_sent"
+    )
+    assert "attempts=1" in caplog.text and "delivery_enabled=false" in caplog.text
+    for private in (pref.user_id, pref.phone_e164, event.event_id, "Private"):
+        assert private not in caplog.text

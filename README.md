@@ -2,6 +2,14 @@
 
 Read-only FastAPI equity research and a lightweight dashboard. The default directory and replay are **DEMO**. Private exchange-file analysis is **HISTORICAL**. The optional NSE research chat labels delayed observations separately. No messaging transport is required.
 
+## Local validation and setup
+
+- Use [the API guide](backend/README.md#private-daily-forecast) to configure private access. The signed-in quantitative panel requests the selected exchange, ISIN and horizon from `POST /v1/forecast`. The public dashboard uses DEMO replay. Historical replay excludes current model calls.
+- Run `npm --prefix frontend test` and `npm --prefix frontend run build`. With Playwright and a supported browser installed, `python frontend/smoke.py` tests intercepted responses without a hosted site.
+- For local database and recovery steps see [deployment](DEPLOYMENT.md#daily-backup-schedule). Use a disposable PostgreSQL test database. Keep [staging verification](HOSTED_VERIFICATION.md) separate and read-only.
+- Use the [notification preview checklist](DEPLOYMENT.md#mock-notification-checklist) without provider credentials. No external delivery or paid service is required.
+- Check the [benchmark report](KAGGLE_INTEGRATION_REPORT.md) and [release matrix](READINESS.md) before interpreting model results. Only approved datasets may be trained.
+
 ## Historical models and fund analytics
 
 See the [advanced audit and runbook](backend/ADVANCED.md) for the optional PostgreSQL schema, authorized exchange-session and NAV imports, training, evaluation and deployment checklist. No Upstox token or AI credits are needed. The ordinary backend works without the ML packages. To reproduce the full tests, install both `backend/requirements.txt` and `backend/ml-requirements.txt` in a Python 3.12 environment and run `pytest -q` from `backend`. PostgreSQL tests require a disposable loopback `TEST_DATABASE_URL`, never the hosted project.

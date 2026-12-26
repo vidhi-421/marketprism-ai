@@ -19,6 +19,28 @@ export function breakoutLabel(bo) {
   return text + (bo.volume_confirmed ? " (vol confirmed)" : "");
 }
 
+// A stale, mismatched or incomplete response must never reveal forecast values.
+export function verifiedForecast(card, item, horizon) {
+  if (!card || card.horizon !== horizon || card.exchange !== item.exchange)
+    return null;
+  if (card.abstained === true) return card;
+  if (
+    card.abstained !== false ||
+    card.isin !== item.isin ||
+    !["HISTORICAL", "DEMO", "DELAYED", "RESEARCH_ONLY"].includes(card.data_status) ||
+    card.evidence !== "HISTORICAL_ONLY" ||
+    !card.source_timestamp || !card.model_version ||
+    ![card.probability_up, card.probability_down, card.expected_return_pct,
+      card.downside_risk, card.confidence].every(Number.isFinite) ||
+    ![card.probability_up, card.probability_down, card.downside_risk, card.confidence]
+      .every((n) => n >= 0 && n <= 1) ||
+    Math.abs(card.probability_up + card.probability_down - 1) > 1e-7 ||
+    !Array.isArray(card.interval90) || card.interval90.length !== 2 ||
+    !card.interval90.every(Number.isFinite) || card.interval90[0] >= card.interval90[1]
+  ) return null;
+  return card;
+}
+
 export function QuantPanel(host, badge, api) {
   let current = null;
   let generation = 0;
@@ -33,6 +55,45 @@ export function QuantPanel(host, badge, api) {
   function renderEmpty(msg = "Select a listing to compute quantitative analytics and scenario tests.") {
     setBadge(badge, "UNAVAILABLE", "Select listing");
     host.replaceChildren(node("p", msg, "state-box"));
+  }
+
+  function appendForecast(fc, horizon) {
+    if (!fc) {
+      host.append(node("p", "Forecast unavailable for " + horizon + ".", "state-box"));
+    } else {
+      host.append(node("p", label(fc), "caption"));
+      const fcBox = node("div", "", "state-box");
+      fcBox.append(
+        node(
+          "strong",
+          "Forecast card (" +
+            fc.horizon +
+            " · " +
+            (fc.abstained ? "Abstained" : "Active") +
+            "): ",
+        ),
+        fc.abstained
+          ? "No estimate · " +
+            (fc.abstention_reasons || []).join(", ") +
+            (fc.expires_at ? " · Expiry " + fc.expires_at : "")
+          : "Expected " +
+            fixedNum(fc.expected_return_pct, 2) +
+            "% (" +
+            rupees(fc.expected_move_inr) +
+            ") · Range " +
+            (fc.estimated_price_range ? fc.estimated_price_range.map(rupees).join(" – ") : "—") +
+            " · P(up) " +
+            pct(fc.probability_up) +
+            " / P(down) " +
+            pct(fc.probability_down) +
+            " · Confidence " + pct(fc.confidence) +
+            " · Downside " + pct(fc.downside_risk) +
+            " · Expiry " +
+            (fc.expires_at || "—"),
+      );
+      host.append(fcBox);
+      if (fc.disclaimer) host.append(node("p", fc.disclaimer, "caption"));
+    }
   }
 
   async function load(item, horizon = "1D") {
@@ -57,20 +118,20 @@ export function QuantPanel(host, badge, api) {
           "/quant-analytics?" +
           query({ exchange: item.exchange, source }),
       ).catch(() => null),
-      api(
-        "securities/" +
-          encodeURIComponent(item.isin) +
-          "/forecast-card?" +
-          query({ exchange: item.exchange, horizon, source }),
-      ).catch(() => null),
+      source === "archive"
+        ? api("forecast", { isin: item.isin, exchange: item.exchange, horizon })
+            .then((card) => verifiedForecast(card, item, horizon))
+            .catch(() => null)
+        : api(
+            "securities/" + encodeURIComponent(item.isin) + "/forecast-card?" +
+              query({ exchange: item.exchange, horizon, source }),
+          ).catch(() => null),
     ]);
     if (id !== generation) return;
     if (!qa) {
       renderEmpty("Quantitative analytics unavailable for this listing.");
-      if (fc?.abstained) {
-        setBadge(badge, fc.data_status || "UNAVAILABLE");
-        host.append(node("p", label(fc) + " · " + (fc.abstention_reasons || []).join(", "), "state-box"));
-      }
+      if (fc) setBadge(badge, fc.data_status || "UNAVAILABLE");
+      appendForecast(fc, horizon);
       return;
     }
     setBadge(badge, qa.data_status || "UNAVAILABLE");
@@ -121,39 +182,7 @@ export function QuantPanel(host, badge, api) {
     );
     host.append(grid);
 
-    if (!fc) {
-      host.append(node("p", "Forecast unavailable for " + horizon + ".", "state-box"));
-    } else {
-      host.append(node("p", label(fc), "caption"));
-      const fcBox = node("div", "", "state-box");
-      fcBox.append(
-        node(
-          "strong",
-          "Forecast card (" +
-            fc.horizon +
-            " · " +
-            (fc.abstained ? "Abstained" : "Active") +
-            "): ",
-        ),
-        fc.abstained
-          ? "No estimate · " +
-            (fc.abstention_reasons || []).join(", ") +
-            (fc.expires_at ? " · Expiry " + fc.expires_at : "")
-          : "Expected " +
-            fixedNum(fc.expected_return_pct, 2) +
-            "% (" +
-            rupees(fc.expected_move_inr) +
-            ") · Range " +
-            (fc.estimated_price_range ? fc.estimated_price_range.map(rupees).join(" – ") : "—") +
-            " · P(up) " +
-            pct(fc.probability_up) +
-            " / P(down) " +
-            pct(fc.probability_down) +
-            " · Expiry " +
-            (fc.expires_at || "—"),
-      );
-      host.append(fcBox);
-    }
+    appendForecast(fc, horizon);
 
     const mc = qa.monte_carlo20;
     if (mc && !mc.abstained) {

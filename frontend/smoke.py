@@ -131,6 +131,24 @@ def respond(route):
                 },
             }
         )
+    if path == "/v1/forecast":
+        payload = route.request.post_data_json
+        return route.fulfill(
+            json={
+                **payload,
+                "data_status": "RESEARCH_ONLY",
+                "source_timestamp": "2025-01-25",
+                "model_version": "fixture-promoted",
+                "abstained": False,
+                "evidence": "HISTORICAL_ONLY",
+                "probability_up": 0.65,
+                "probability_down": 0.35,
+                "confidence": 0.65,
+                "downside_risk": 0.02,
+                "interval90": [-0.02, 0.04],
+                "expected_return_pct": 1.0,
+            }
+        )
     if path.endswith("/forecast-card"):
         return route.fulfill(
             json={
@@ -673,6 +691,8 @@ if __name__ == "__main__":
         # Verify quant analytics & target-arrival panel
         qc = page.locator("#quantContent")
         qc.get_by_text("WMA 20").wait_for()
+        qc.get_by_text("fixture-promoted", exact=False).wait_for()
+        qc.get_by_text("Confidence 65.0%", exact=False).wait_for()
         qc.get_by_text("Breakout (vol confirmed)").wait_for()
         qc.locator("[name=target_price]").fill("130")
         qc.get_by_text("Estimate target arrival").click()

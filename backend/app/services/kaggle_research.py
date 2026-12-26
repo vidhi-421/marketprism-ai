@@ -53,6 +53,25 @@ def session(value) -> date:
     )
 
 
+def published_late(value, day, cutoff):
+    """Use IST for naive timestamps. Date-only evidence has session precision."""
+    published = session(value)
+    if published != day or cutoff is None:
+        return published > day
+    if not all(":" in str(t) for t in (value, cutoff)):
+        return False
+
+    def ist(t):
+        stamp = pd.Timestamp(t)
+        return (
+            stamp.tz_convert("Asia/Kolkata")
+            if stamp.tzinfo
+            else stamp.tz_localize("Asia/Kolkata")
+        )
+
+    return ist(value) > ist(cutoff)
+
+
 def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
     if (
         slug not in DATASETS
@@ -127,9 +146,15 @@ def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
             if (
                 field in record
                 and not pd.isna(record[field])
-                and session(record[field]) > day
+                and published_late(record[field], day, record.get("available"))
             ):
                 raise ValueError("Future corporate action")
+        if "sectoravailableat" in record and published_late(
+            record["sectoravailableat"], day, record.get("available")
+        ):
+            raise ValueError("Future sector observation")
+        if "sectorindex" in record and "sectoravailableat" not in record:
+            proof = False
         if "adjustmentfactor" in record:
             factor = float(record["adjustmentfactor"])
             if not np.isfinite(factor) or factor <= 0:

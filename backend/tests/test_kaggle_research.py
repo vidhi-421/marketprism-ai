@@ -304,3 +304,23 @@ def test_action_evidence_and_vote_cutoff():
     second = validation_vote(members, np.array([0, 1, 0]), slice(0, 2))
     assert first[1] == second[1]
     np.testing.assert_array_equal(first[0], second[0])
+
+
+def test_sector_publication_required_for_benchmark():
+    df = data(4).assign(sector_index=100)
+    assert audit(df)[1]["status"] == "PARTIAL"
+    df["sector_available_at"] = df["date"]
+    assert audit(df)[1]["status"] == "PASS"
+    df.loc[0, "sector_available_at"] = "2020-01-02"
+    with pytest.raises(ValueError, match="Future sector"):
+        audit(df)
+
+
+@pytest.mark.parametrize("field", ["action_available_at", "sector_available_at"])
+def test_same_session_disclosure_after_feature_cutoff(field):
+    df = data(1).assign(available_at="2020-01-01T16:00:00+05:30", sector_index=100)
+    df[field] = "2020-01-01T10:31:00Z"
+    with pytest.raises(ValueError, match="Future"):
+        audit(df)
+    df[field] = "2020-01-01T10:30:00Z"
+    assert audit(df)[0]["TEST"]

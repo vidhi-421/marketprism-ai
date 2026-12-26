@@ -58,10 +58,18 @@ def check_states(browser, width, respond):
                     },
                 }
             )
-        if url.path.endswith("/forecast-card"):
-            h = parse_qs(url.query)["horizon"][0]
+        if url.path == "/v1/forecast" or url.path.endswith("/forecast-card"):
+            if url.path == "/v1/forecast":
+                assert route.request.method == "POST"
+                payload = route.request.post_data_json
+                h = payload["horizon"]
+                assert payload == {"isin": "fixture", "exchange": "NSE", "horizon": h}
+                assert h in HORIZONS
+            else:
+                h = parse_qs(url.query)["horizon"][0]
             return route.fulfill(
                 json={
+                    "exchange": "NSE",
                     "data_status": "STALE",
                     "horizon": h,
                     "source_timestamp": "2025-01-25",

@@ -389,3 +389,12 @@ three calendar days, failed checks or a missing archive produce HTTP 200 with
 `evidence=INSUFFICIENT_EVIDENCE`, a `reason` and no forecast numbers.
 Invalid credentials return 401 and invalid request bodies return 422.
 Responses are non-cacheable. The existing securities replay endpoint is separate.
+
+### Dashboard and notification API checks
+
+The signed-in stock panel requests `POST /v1/forecast` for the chosen listing and horizon.
+It withholds mismatched, stale or incomplete estimates. A missing promotion displays
+the supplied abstention reason. Public DEMO uses the original forecast card endpoint.
+Historical replay never requests a current prediction. No frontend key is required.
+See the [mock notification checks](../DEPLOYMENT.md#mock-notification-checklist) for
+authenticated consent, revocation, preview limits and workflow validation.

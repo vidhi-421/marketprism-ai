@@ -1,10 +1,10 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
-## Gated benchmark review from main e5f8029
+## Gated benchmark review from main 25f7d47
 
 **REAL_TRAINING_BLOCKED.** Neither `ALLOW_REAL_MARKET_TRAINING=true` nor `REAL_DATASET_LICENSE_APPROVED=true` was present. No license, pinned version, calendar or real file digest was verified during this run. This review used local
 synthetic fixtures only, with no cloud job, dataset download or promotion.
-The dated cloud evidence below is historical and was not reverified here.
+The fixture checks include missing sector publication dates and same-day disclosure after the feature cutoff. The dated cloud evidence below is historical and was not reverified here.
 
 | Horizon | Minimum sessions for fitting | Minimum sessions for evidence | Real metrics | Promotion |
 |---|---:|---:|---|---|

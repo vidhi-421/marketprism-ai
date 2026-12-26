@@ -34,7 +34,7 @@ Use a dedicated non-owner database role without BYPASSRLS. In addition to the re
 GET /v1/private/watchlist lists own items. PUT or DELETE /v1/private/watchlist/{isin} changes membership. PUT /v1/private/notifications accepts {"consent":true} or {"consent":false} for immediate opt-out. POST /v1/hooks/{event} accepts only an event_id UUID. Supported events are morning-market-summary, evening-market-summary, watchlist-event, forecast-update, news-event and prediction-evaluation-completed. Use a fresh UUID per event. Duplicate IDs are suppressed per user even after opt-out. All delivery records cost zero. No transport is enabled.
 
 ## Backup and recovery
-Before migration, use a restricted backup service with access to every row. Supply credentials through a protected PostgreSQL service file. Run `pg_dump -Fc --schema=marketprism --file=prism.dump service=backup` outside the repository. Encrypt backups, restrict access and test restoration into an empty isolated database using `pg_restore --exit-on-error --no-owner --dbname=service=restore prism.dump`. Review grants and compare migration checksums, ledger counts and outcomes before switching traffic. Never restore over the active database.
+Before migration, use a restricted backup service with access to every row. Supply credentials through a protected PostgreSQL service file. Run `pg_dump -Fc --schema=marketprism --schema=marketprism_coverage --schema=marketprism_quant --schema=marketprism_funds --file=prism.dump service=backup` outside the repository. Encrypt backups, restrict access and test restoration into an empty isolated database using `pg_restore --exit-on-error --no-owner --dbname=service=restore prism.dump`. Review grants and compare migration checksums, ledger counts and outcomes before switching traffic. Never restore over the active database.
 
 ## Worker operations
 Keep APP_ENV set to development for local replay. Set the database connection in the process environment or Compose configuration. Local replay uses the same local database as the API. Rebuild both images and run the migration command after each upgrade before starting the worker. For local Python scheduling omit --once. Run a single scheduler under supervision. One PostgreSQL advisory lock prevents overlap, and one completed slot per UTC minute prevents duplicates. Provider reads retry transient failures three times after 0.25, 0.5 and 1 second. A 50-second child process timeout bounds scheduled runs. Failures log exception categories without payloads. Database outages and hard timeouts can only be logged to stderr. The next minute retries with idempotent keys.
@@ -42,13 +42,13 @@ Keep APP_ENV set to development for local replay. Set the database connection in
 The role bootstrap grants the API read access to migrations and worker_runs. The worker needs the documented forecast and evaluation privileges plus SELECT and INSERT on price_bars, demo_indicators and worker_runs. Keep the migration owner separate. Monitor /health for liveness, /ready for replay and migration integrity, /v1/reliability/status for candle problems, /v1/monitor/database for storage mode, and /v1/monitor/automation for the last completed slot. Alert on HTTP 503, ABSTAINED, UNAVAILABLE or stale (over three minutes). Worker timestamps use wall time. Source fields refer to the frozen replay.
 
 ## Daily backup schedule
-Schedule a single daily job at 02:00 UTC on the database maintenance host using a restricted service file and an encrypted backup volume outside Git. Use the following shell script with a scheduler such as cron (0 2 * * *). Protect the volume and service file with owner-only permissions.
+Inventory the installed schemas before each run. The command includes core, archive, model and fund schemas. Compare the archive catalog with the inventory and reject omissions. Roles and external model files need separate backups. Schedule a single daily job at 02:00 UTC on the database maintenance host using a restricted service file and an encrypted backup volume outside Git. Use the following shell script with a scheduler such as cron (0 2 * * *). Protect the volume and service file with owner-only permissions.
 
 ```sh
 set -eu
 umask 077
 dest="/encrypted/backups/prism-$(date -u +%Y%m%d).dump"
-pg_dump --format=custom --schema=marketprism --file="$dest.partial" service=backup
+pg_dump --format=custom --schema=marketprism --schema=marketprism_coverage --schema=marketprism_quant --schema=marketprism_funds --file="$dest.partial" service=backup
 pg_restore --list "$dest.partial" >/dev/null
 mv "$dest.partial" "$dest"
 ```
@@ -116,3 +116,11 @@ Record a separate approval for each workspace and delivery channel. In a private
 - [ ] Hosting remains off. Complete [staging verification](HOSTED_VERIFICATION.md), isolated recovery and private authentication review before requesting deployment.
 - [ ] Keep Upstox and other external feeds disabled pending the [provider checklist](UPSTOX_INTEGRATION_CHECKLIST.md). A successful forecast API test grants no feed permissions.
 - [ ] Keep WhatsApp and n8n inactive. Require separate approval, consent and revocation tests, delivery caps and an authorized sandbox test before any activation decision.
+
+## Mock notification checklist
+
+1. Keep delivery and schedules off. Use a disposable local database and install the notification schema and restricted grants in the documented order. Do not supply real phone numbers or provider credentials.
+2. Exercise authenticated `GET` and `PUT /v1/notifications/preferences` and `POST /v1/notifications/unsubscribe` using two isolated test identities. Confirm revocation and audit events. User input cannot grant phone verification.
+3. Run `python -m pytest tests/test_phase3.py tests/test_notifications_db.py` from backend with a disposable test database. A preview requires consent, a verified fixture recipient, matching template and category, explicit membership for watchlist events, available daily IST quota and a zero cost.
+4. Mock fan-out retries only timeouts and connection failures, with two retries by default and three maximum. Keep the same idempotency set across previews. Only a matching zero-cost mock receipt consumes quota. In-memory preview state is scoped to the caller and does not persist across restarts. Preview logs contain category, attempts and outcome counts only.
+5. Run `node tests/workflows.mjs` and `node tests/phase3_workflows.mjs` from backend. Keep all twelve definitions inactive. The six delivery previews must retain false consent, sent, WhatsApp and delivery flags. No external provider is contacted.
