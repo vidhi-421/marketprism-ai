@@ -1,5 +1,15 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Training preflight from 7126294
+
+**REAL_TRAINING_BLOCKED by data evidence.** The launching shell had stale environment values. A backend process inheriting the protected Windows user values for ALLOW_REAL_MARKET_TRAINING and REAL_DATASET_LICENSE_APPROVED returned approved() = true. No flags were persisted or overridden with hardcoded values. The limited private research permission does not authorize production use.
+
+Kaggle metadata again identified timontunes/nse-india-adjusted-equity-panel v3, updated 2026-10-13, CC BY-NC 4.0. Recomputing the manifest fingerprint from the prior private audit's file digests matched the recorded 07a0c269…546f659. This is a consistency check on the prior audit, not independent attestation of the mount or upstream origin. No raw files were retrieved.
+
+The observed union still leaves 117,818 possible gaps. Of 5,040,407 rows, zero duplicate keys, invalid OHLCV or factor mismatches were recorded, but 63,442 adjusted volumes were fractional. Corporate action duplicates were zero. Announcement and receipt times, as-known adjustments, historical segment membership and independent calendar completeness remain unverified. Future returns and excess-return labels are excluded, which alone cannot correct retrospective adjustment leakage. The panel cannot be submitted as a verified normalized OHLCV input.
+
+The 1D, 5D, 20D and 60D training and holdout runs stopped before submission. All real metrics are **NOT MEASURED**. No candidate was promoted or connected. Existing forecast consumers are unchanged. Earlier approval findings below are historical.
+
 ## Chat integration review from addbd5b
 
 **REAL_TRAINING_BLOCKED**. Both ALLOW_REAL_MARKET_TRAINING and REAL_DATASET_LICENSE_APPROVED were still disabled. Reused the private inspection below without fetching raw records or submitting another job. No new mounted version was verified. Retain all provenance, version, hash, calendar, survivorship, timing and corporate action conditions below.

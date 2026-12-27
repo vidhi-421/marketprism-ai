@@ -1672,3 +1672,15 @@ body.advanced #lesson {
 }
 #answer p:first-child { font-weight: 600; }
 #answer p:nth-child(n + 3) { font-size: 13px; }
+
+#allocation {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+#allocation label { display: grid; gap: 5px; font-size: 13px; }
+#allocation input { min-width: 0; width: 100%; }
+#allocation > div { grid-column: 1 / -1; }
+#analyzer { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#analyzer button { margin: 6px 8px 6px 0; max-width: 100%; white-space: normal; }
+#analyzer > div { max-height: 420px; overflow: auto; }

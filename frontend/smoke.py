@@ -346,6 +346,35 @@ def respond(route):
                 "total": 1,
             }
         )
+    if path == "/v1/desk/fixture/pulse":
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "source": "Fixture archive",
+                "source_timestamp": "2025-01-24",
+                "summary": {
+                    "day": "2025-01-24",
+                    "prior": "2025-01-23",
+                    "advances": 1,
+                    "declines": 0,
+                    "unchanged": 0,
+                    "excluded": 1,
+                    "gainers": [{"symbol": "TEST", "change": 0.01}],
+                    "losers": [],
+                },
+                "selected": {"symbol": "TEST", "change": 0.01, "volume_ratio": 2},
+                "calendar": [],
+                "notices": [],
+            }
+        )
+    if path == "/v1/desk/fixture/options":
+        return route.fulfill(
+            json={
+                "data_status": "UNAVAILABLE",
+                "abstained": True,
+                "reason": "no_verified_chain",
+            }
+        )
     if path == "/v1/desk/fixture/news":
         return route.fulfill(
             json={
@@ -740,6 +769,17 @@ if __name__ == "__main__":
         page.get_by_text("Walk-forward results").wait_for()
         page.locator("#trendBadge").get_by_text("Sideways").wait_for()
         page.locator("#indices").get_by_text("Stale / withheld").wait_for()
+        panel = page.locator("#analyzer")
+        panel.get_by_text("Check market breadth and stock move").click()
+        panel.get_by_text("Volume threshold reached").wait_for()
+        panel.get_by_text("Inspect option chain").click()
+        panel.get_by_text("no_verified_chain", exact=False).wait_for()
+        amounts = page.locator("#allocation input")
+        amounts.first.fill("250")
+        page.locator("#allocation").get_by_text("HHI", exact=False).wait_for()
+        for viewport in (375, 768, 1440):
+            page.set_viewport_size({"width": viewport, "height": 850})
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
         # Verify ML dashboard full metrics & Hinglish abstention
         ml = page.locator("#mlDashboard")
         ml.get_by_text("Private Kaggle benchmark · REAL_DATA_PENDING").click()

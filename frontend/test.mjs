@@ -359,3 +359,22 @@ test("chat abstention withholds scores and preserves source, reason and disclaim
   assert.ok(!text.includes("90%"));
   assert.ok(answerLines({ ...card, abstained: false, data_status: "RESEARCH_ONLY" }, "english").join(" ").includes("90.0%"));
 });
+
+import { allocation, alerts } from "./src/analyzer.js";
+
+test("allocation combines both venues by ISIN and preserves unknown sectors", () => {
+  const rows = [{isin:"A", sector:"IT", amount:60}, {isin:"A", sector:"IT", amount:15}, {isin:"B", amount:25}];
+  const result = allocation(rows);
+  assert.equal(result.companies.get("A"), 0.75);
+  assert.equal(result.hhi, 0.625);
+  assert.equal(result.sectors.get("Unclassified"), 0.25);
+  assert.equal(allocation([]), null);
+  assert.equal(allocation([...rows,{amount:-1}]), null);
+});
+
+test("only matched historical evidence triggers session alerts", () => {
+  const pulse = { data_status:"HISTORICAL", selected:{volume_ratio:2}, notices:[{kind:"news"}] };
+  assert.equal(alerts(pulse, 2).length, 2);
+  assert.equal(alerts(pulse, 3).length, 1);
+  for (const data_status of ["DEMO","STALE","UNAVAILABLE"]) assert.deepEqual(alerts({...pulse,data_status}, 1), []);
+});

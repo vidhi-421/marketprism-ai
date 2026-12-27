@@ -9,6 +9,7 @@ import {
   windowSummary,
 } from "./chart.js";
 import { pct, query, setBadge, trendBadge } from "./model.js";
+import { portfolio } from "./analyzer.js";
 import { rupees } from "./risk.js";
 import { icon, navigation } from "./navigation.js";
 const el = (id) => document.getElementById(id);
@@ -160,31 +161,34 @@ function comparison(entries, fetchBars) {
     );
     return;
   }
-  const selects = [0, 1].map((i) => {
+  const selects = entries.slice(0, 5).map((_, i) => {
     const s = document.createElement("select");
-    s.setAttribute("aria-label", i ? "Second listing" : "First listing");
+    s.setAttribute("aria-label", i > 1 ? "Optional listing " + (i + 1) : i ? "Second listing" : "First listing");
     entries.forEach((item, n) =>
       s.add(new Option(item.exchange + " · " + item.symbol, String(n))),
     );
-    s.selectedIndex = i;
+    if (i > 1) s.add(new Option("Add listing " + (i + 1), ""));
+    s.selectedIndex = i > 1 ? entries.length : i;
     host.append(s);
     return s;
   });
   const result = node("div");
   const chartBox = node("div", "", "compare-chart");
+  result.style.overflowX = "auto";
   host.append(result, chartBox);
   let id = 0;
   async function refresh() {
     const current = ++id;
     chartBox.replaceChildren();
-    if (selects[0].value === selects[1].value) {
+    const selected = selects.filter(s => s.value !== "");
+    if (new Set(selected.map(s => s.value)).size !== selected.length) {
       result.replaceChildren(
         node("p", "Choose different listings.", "state-box"),
       );
       return;
     }
     result.replaceChildren(node("p", "Loading comparison…", "caption"));
-    const pair = selects.map((s) => entries[s.selectedIndex]);
+    const pair = selected.map((s) => entries[s.selectedIndex]);
     const prices = await Promise.all(pair.map((i) => fetchBars(i)));
     if (current !== id) return;
     result.replaceChildren();
@@ -203,6 +207,7 @@ function comparison(entries, fetchBars) {
     ];
     for (const [key, values] of rows) {
       const row = node("div");
+      row.style.gridTemplateColumns = "110px repeat(" + pair.length + ", minmax(98px, 1fr))";
       row.append(node("span", key), ...values.map((v) => node("b", v)));
       result.append(row);
     }
@@ -356,6 +361,7 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
     };
   }
   function reset() {
+    el("allocation").replaceChildren();
     indices();
     active++;
     generation++;
@@ -505,6 +511,7 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
         tile.title = [d.source, d.stamp].filter(Boolean).join(" · ");
       });
     }
+    portfolio(el("allocation"), entries);
     comparison(entries, fetchBars);
     if (entries.length) show(entries[0], undefined, true);
   }

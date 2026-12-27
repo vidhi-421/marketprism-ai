@@ -1,3 +1,4 @@
+import { renderAnalyzer } from "./analyzer.js";
 import { researchChat } from "./chat.js";
 import { noteText, label, pct, query, forecastRows, explain, setBadge } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
@@ -191,6 +192,7 @@ function clearDetail() {
   el("risk").replaceChildren();
   el("detail").textContent = "Choose a listing for research.";
   el("alert").hidden = el("replay").hidden = true;
+  el("analyzer").replaceChildren();
   el("filings").replaceChildren();
   el("cross").textContent = "";
 }
@@ -290,6 +292,7 @@ async function detail(date) {
   el("replay").hidden = false;
   if (!date) {
     el("alert").hidden = false;
+    renderAnalyzer(el("analyzer"), api, prefix, exchange, () => id === selection);
     renderDisclosures(el("filings"), api, isin, exchange, () => id === selection);
   }
   try {

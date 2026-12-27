@@ -399,12 +399,16 @@
           <section id="comparison">
             <h2><span data-icon="compare"></span>Company Comparison</h2>
             <p>
-              Compare two listings from the current results with normalized
-              historical performance.
+              Compare up to five listings. The chart shows the first two.
             </p>
             <div id="compare"></div>
           </section>
         </div>
+        <section>
+          <h2>Manual allocation</h2>
+          <p>Hypothetical amounts for these results only. Entries stay in this tab and clear when results change.</p>
+          <div id="allocation"></div>
+        </section>
         <section id="watchlist" aria-labelledby="watch-title">
           <div class="heading">
             <h2 id="watch-title">
@@ -452,6 +456,7 @@
           <div id="detail" aria-live="polite">
             Choose an exchange listing for historical research.
           </div>
+          <div id="analyzer" aria-live="polite"></div>
           <form id="replay" hidden>
             <input
               type="date"

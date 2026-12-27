@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 407 backend tests and 21 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from addbd5b. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 417 backend tests and 23 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from 7126294. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -19,11 +19,19 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Notification safety | PASS | Mock caps, opt-out, category and watchlist scope, bounded transient retries, invalid receipt rejection, redacted preview logs and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Requested browser states with intercepted data | PASS | Loading, empty, error recovery, DEMO, stale, pending and research evidence, abstention reasons, model version and timestamps. All four horizons at 375, 768 and 1440 pixels. Hosted acceptance remains separate. |
-| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Listing v3 and observed hashes recorded. Independent manifest, calendar, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
+| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals verified in a refreshed process. Listing v3 and observed hashes recorded. Independent manifest, calendar, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
-## Dependency matrix and manual blockers from addbd5b
+## Analyzer delta from 7126294
+
+- **PASS** for ten focused API and calculation tests, local PostgreSQL session joins and intercepted browser checks at 375, 768 and 1440 px. The existing watchlist, screener, sector charts, price alerts and fundamentals views remain in place.
+- Private GET `/v1/desk/{isin}/pulse?exchange=NSE` compares the two latest observed venue dates. These can differ from official consecutive sessions. It excludes missing pairs, symbol mismatches, invalid bars, zero volume and absolute moves over 30%. Results are withheld after three calendar days or a gap over five days. Breadth and top five movers cover eligible archived listings only. Dates and exclusions are visible.
+- Stock moves show close and volume changes alongside disclosures published and received that session. Headlines do not establish causality. The calendar uses the latest 100 qualifying filings from 90 days plus announced future actions. Earnings use filing dates only. News and adjustable volume alerts run on demand in the tab without delivery.
+- The comparison table accepts two to five listings from the results page. Its chart retains the first pair. Check each listing's observation date and window length. Manual amounts stay in browser memory and clear on results refresh. Company HHI sums squared ISIN weights. The sector flag means a known sector exceeds half of entered value. Unknown sectors are reported separately.
+- **BLOCKED** for real derivatives observations. Private GET `/v1/desk/{isin}/options?exchange=NSE` requires OPTION_CHAIN_AUTHORIZED=true, OPTION_CHAIN_PATH outside Git and independently reviewed lowercase OPTION_CHAIN_SHA256. The maximum file size is 1 MiB. Supply a JSON object with isin, exchange, source, expiry (ISO date), offset-aware observed and received timestamps and contracts. Supply one CE and PE per strike with strike, side, integer oi and optional provider iv, delta, gamma, theta, vega and rho in provider units. Only matched strikes for one unexpired expiry are supported. At more than 15 minutes the snapshot is withheld. PCR divides supplied put OI by call OI and is unavailable at zero call OI. Missing volatility and Greeks remain blank.
+
+## Dependency matrix and manual blockers
 
 This is a breakdown of the existing gates, not additional percentage points.
 
@@ -32,7 +40,8 @@ This is a breakdown of the existing gates, not additional percentage points.
 | [Chat](backend/CHATBOT.md) and frontend | PASS | Four forecast horizons, explicit symbol and venue, English and Hinglish, follow-ups, unavailable and stale evidence, retry and responsive state checks at 375, 768 and 1440 px. Controlled grammar. No arbitrary model prose. |
 | Historical instruments, closes, candles and index snapshots | PASS | Private read paths and timestamp checks on fixtures. A single index close is insufficient for trend. |
 | Risk and ML software | PASS | Synthetic purged comparisons, calibration, conformal diagnostics, fractional loss tail and abstention tests. No production inference claim. |
-| Kaggle research training | BLOCKED | Resolve the [inspection findings](KAGGLE_INTEGRATION_REPORT.md) with authoritative calendars, listing and corporate action history, availability timestamps and independent hashes. Approve the exact normalized research dataset and explicitly enable both protected training flags. Commercial use needs separate rights. |
+| Kaggle research training | BLOCKED | Resolve the [inspection findings](KAGGLE_INTEGRATION_REPORT.md) with authoritative calendars, listing and corporate action history, availability timestamps and independent hashes. Provide an independently verified normalized file and calendar within the approved research scope. Both protected flags passed in a refreshed backend process. Commercial use needs separate rights. |
+| Option-chain snapshot | BLOCKED | Provide an authorized paired snapshot, source units and independent digest. No broker request is made. |
 | Licensed market and index inputs | BLOCKED | Supply authorized source files and rights for the intended audience. See [data requirements](DATA_SOURCES.md). |
 | Explanation and news adapters | PASS | Intercepted calls, cutoff checks, no sentiment-driven forecast. [Adaption](backend/ADAPTION.md) is optional. |
 | External Adaption and NewsAPI probes | BLOCKED | Explicit usage approval and applicable service entitlements required. Neither was invoked live. |
@@ -40,7 +49,7 @@ This is a breakdown of the existing gates, not additional percentage points.
 | Hosted verification | BLOCKED | Provide a separate approved staging target and restricted credentials in the [staging runbook](HOSTED_VERIFICATION.md). |
 | Kapso and n8n safeguards | PASS | Signed receipt matching, cross-user rejection and deduplication tested with fixtures. Local n8n ready with 12 matched definitions and zero active. |
 | Sandbox delivery | BLOCKED | Resolve the conflicting LIVE phone status with Kapso, approve a reachable HTTPS callback, verify recipient ownership and opt-in, then separately approve one sandbox message. No message sent. |
-| Live preflight | BLOCKED | [Antigravity](ANTIGRAVITY_MINIMAL_HANDOFF.md) needs approved account access and a read-only token. Nine cases below excluded for this push because they exercise the deferred adapter or its orchestration. Automatic approval review declined the unrestricted local run. |
+| Live preflight | BLOCKED | [Antigravity](ANTIGRAVITY_MINIMAL_HANDOFF.md) needs approved account access and a read-only token. Nine cases below excluded for this push because they exercise the deferred adapter or its orchestration. The previous automatic review restriction was retained because Upstox is still out of scope. |
 | Production rollout | BLOCKED | Separate authorization and hosted acceptance required. |
 | Trading and automated execution | NOT APPLICABLE | Research only. |
 

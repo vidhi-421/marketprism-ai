@@ -4,6 +4,7 @@ for (const file of [
   "index.html",
   "styles.css",
   "app.js",
+  "analyzer.js",
   "chat.js",
   "theme.js",
   "dashboard.js",
