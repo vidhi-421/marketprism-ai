@@ -3,7 +3,7 @@ import json
 import logging
 import re
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from os import getenv
 from typing import Literal
 
@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.adapters import nse_chat as nse
 from app.adapters.demo import MASTER
+from app.api import desk_chat, private
 from app.config import EVENT
 from app.db.store import connection
 from app.services.chat import IST, render
@@ -35,6 +36,7 @@ class Question(BaseModel, extra="forbid", str_strip_whitespace=True):
     symbol: str | None = Field(
         default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9&.-]{0,29}$"
     )
+    context: desk_chat.Context | None = None
     locale: Literal["english", "hinglish"] = "english"
 
 
@@ -61,11 +63,32 @@ async def research(request: Request, item: Question):
     reason = None
     code = 200
     answer = None
+    extra: dict = dict(
+        intent="research",
+        symbols=[symbol] if symbol else [],
+        horizon=None,
+        evidence={},
+        risks={},
+        confidence=None,
+    )
+    ctx = item.context
+    if ctx and symbol:
+        ctx = ctx.model_copy(update={"symbol": symbol})
+    if not getattr(request.state, "uid", None):
+        private.throttle("public-research", 60)
     if (
         BLOCK.search(q)
+        or re.search(
+            r"ignore.*(previous|instructions|rules)|system prompt|developer message|reveal|bypass|jailbreak|secret|token|credentials?|sure profit|pakka (profit|return)|risk[- ]?free|certain (profit|return)|\b(short sell|profit pakka|profit sure|purchase|recommend (a )?stock)\b",
+            q,
+            re.I,
+        )
         or re.search(r"\b(?:b[\W_]*u[\W_]*y|s[\W_]*e[\W_]*l[\W_]*l)\b", q, re.I)
         or any(unicodedata.category(c) == "Cf" for c in q)
     ):
+        extra.update(intent="blocked", symbols=[])
+        if ctx:
+            status, source = "UNAVAILABLE", "Research safety policy"
         reason = "blocked"
         code = 403
         answer = (
@@ -73,6 +96,41 @@ async def research(request: Request, item: Question):
             if hi
             else "Only research questions are supported. Trading instructions and guaranteed predictions are blocked."
         )
+    elif ctx:
+        status = "UNAVAILABLE"
+        source = "MarketPrism research archive"
+        try:
+            intent, target, venue, h = desk_chat.parse(q, ctx)
+            extra.update(
+                intent=intent,
+                symbols=[target] if target else [],
+                horizon=h,
+                exchange=venue,
+                as_of=ctx.as_of,
+            )
+            result = dict(extra, source=source, data_status=status)
+            async with asyncio.timeout(12):
+                reason = await run_in_threadpool(
+                    desk_chat.resolve, request, result, ctx.as_of, hi
+                )
+            status = result.pop("data_status")
+            source = result.pop("source")
+            stamp = result.pop("source_timestamp", None)
+            received = result.pop("received_timestamp", None)
+            answer = result.pop("answer", None)
+            extra = result
+        except TimeoutError:
+            reason = "timeout"
+            code = 504
+        except ValueError:
+            reason = "invalid_or_ambiguous_request"
+        except Exception:
+            reason = "archive_unavailable"
+            code = 503
+        if reason:
+            answer = desk_chat.abstention(reason, hi, answer, extra)
+        elif re.search(r"\b(simple|samjhao|explain)\b", q, re.I):
+            answer = desk_chat.simplify(extra, hi, answer)
     elif not enabled:
         if not symbol and re.search("overview|market summary|bazaar|bazar", q, re.I):
             stamp = EVENT
@@ -128,9 +186,9 @@ async def research(request: Request, item: Question):
             if hi
             else "I cannot verify enough data to answer this question."
         )
-    if not stamp and enabled:
+    if not ctx and not stamp and enabled:
         source = "NSE MCP unavailable"
-    if not stamp or not enabled or received is None:
+    if not isinstance(received, datetime):
         received = datetime.now(UTC)
     request.state.chat_status = status
     metadata = dict(
@@ -144,7 +202,26 @@ async def research(request: Request, item: Question):
     )
     await run_in_threadpool(audit, metadata)
     note = None
-    if enabled and code == 200:
+    if (
+        ctx
+        and code == 200
+        and not ctx.as_of
+        and not reason
+        and status != "DEMO"
+        and extra["intent"] != "receipt"
+    ):
+        try:
+            async with asyncio.timeout(8):
+                note = await explain(
+                    request,
+                    "risk" if extra["intent"] == "risk" else "stock",
+                    dict(data_status=status, source_timestamp=stamp, abstained=False),
+                )
+            if note and note.provider == "Fallback":
+                note = None
+        except (TimeoutError, ValueError):
+            note = None
+    elif not ctx and enabled and code == 200:
         note = await explain(
             request,
             "stock",
@@ -155,12 +232,36 @@ async def research(request: Request, item: Question):
             dict(
                 **metadata,
                 **({"explanation": note} if note else {}),
-                exchange="NSE" if enabled else None,
+                **extra,
+                **(
+                    {}
+                    if "exchange" in extra
+                    else {"exchange": "NSE" if enabled and not ctx else None}
+                ),
+                citations=[
+                    dict(
+                        source=source,
+                        source_timestamp=stamp,
+                        received_timestamp=received,
+                    )
+                ]
+                if stamp
+                else [],
+                freshness_days=(
+                    (ctx.as_of or datetime.now(IST).date())
+                    - (
+                        stamp.astimezone(IST).date()
+                        if isinstance(stamp, datetime)
+                        else stamp
+                    )
+                ).days
+                if ctx and isinstance(stamp, datetime | date)
+                else None,
                 answer=answer,
                 source=source,
                 source_timestamp=stamp,
                 abstained=bool(reason),
-                delay_notice=NOTICE,
+                delay_notice="" if ctx else NOTICE,
                 disclaimer="Research only. No guaranteed outcomes or investment advice.",
             )
         ),

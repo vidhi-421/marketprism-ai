@@ -363,4 +363,6 @@ def analysis(
     result["reliability_status"] = (
         "ABSTAINED" if result["abstained"] else "RESEARCH_ONLY"
     )
-    return annotate(request, "stock", result) if not replay else result
+    return (
+        annotate(request, "stock", result) if not replay and as_of is None else result
+    )

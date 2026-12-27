@@ -340,3 +340,22 @@ test("private forecast values require the selected listing, horizon and valid ev
     { evidence: "INSUFFICIENT_EVIDENCE" }, { interval90: [1, -1] }, { confidence: null }])
     assert.equal(verifiedForecast({ ...card, ...change }, item, "1D"), null);
 });
+
+import { questionBody, answerLines } from "./src/chat.js";
+test("follow-ups send only selectors and force archive mode for replay", () => {
+  for (const h of ["1D", "5D", "20D", "60D"]) {
+    const body = questionBody(" explain ", "hinglish", "test", "BSE", h, "risk", "2025-01-02", "market");
+    assert.deepEqual(body.context, { exchange: "BSE", symbol: "TEST", horizon: h, previous: "risk", as_of: "2025-01-02" });
+    assert.equal(body.question, "explain");
+  }
+  assert.equal(questionBody("overview", "english", "", "NSE", "1D", "", "", "market").context, undefined);
+});
+test("chat abstention withholds scores and preserves source, reason and disclaimer", () => {
+  assert.match(answerLines({}, "english")[0], /No verified/);
+  const card = { data_status: "STALE", source: "Archive", answer: "Insufficient data", confidence: 0.9,
+    abstained: true, reason: "forecast_expired", disclaimer: "Educational only" };
+  const text = answerLines(card, "english").join(" ");
+  for (const word of ["STALE", "Archive", "forecast_expired", "Educational only"]) assert.ok(text.includes(word));
+  assert.ok(!text.includes("90%"));
+  assert.ok(answerLines({ ...card, abstained: false, data_status: "RESEARCH_ONLY" }, "english").join(" ").includes("90.0%"));
+});

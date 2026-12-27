@@ -273,6 +273,10 @@ def test_sandbox_ledger_and_revocation(intercepted, monkeypatch, caplog):
                 )
                 sandbox.receive(kapso.normalize(body, sig))
             assert sandbox.status(a, event)["delivered"]
+            # The fixture shares one connection. Finish in the owner's RLS scope
+            # before counting the owner's deduplicated confirmations below.
+            assert sandbox.latest_confirmation(b) is None
+            assert sandbox.latest_confirmation(a)[0] == "delivered"
             assert (
                 db.execute(
                     "select count(*) from marketprism.kapso_events where status='delivered'"

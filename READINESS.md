@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 384 backend tests and 19 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from e1db6f6. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 407 backend tests and 21 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from addbd5b. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -23,7 +23,28 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
-## Current checks from e1db6f6
+## Dependency matrix and manual blockers from addbd5b
+
+This is a breakdown of the existing gates, not additional percentage points.
+
+| Dependency | Status | Evidence or remaining action |
+|---|---|---|
+| [Chat](backend/CHATBOT.md) and frontend | PASS | Four forecast horizons, explicit symbol and venue, English and Hinglish, follow-ups, unavailable and stale evidence, retry and responsive state checks at 375, 768 and 1440 px. Controlled grammar. No arbitrary model prose. |
+| Historical instruments, closes, candles and index snapshots | PASS | Private read paths and timestamp checks on fixtures. A single index close is insufficient for trend. |
+| Risk and ML software | PASS | Synthetic purged comparisons, calibration, conformal diagnostics, fractional loss tail and abstention tests. No production inference claim. |
+| Kaggle research training | BLOCKED | Resolve the [inspection findings](KAGGLE_INTEGRATION_REPORT.md) with authoritative calendars, listing and corporate action history, availability timestamps and independent hashes. Approve the exact normalized research dataset and explicitly enable both protected training flags. Commercial use needs separate rights. |
+| Licensed market and index inputs | BLOCKED | Supply authorized source files and rights for the intended audience. See [data requirements](DATA_SOURCES.md). |
+| Explanation and news adapters | PASS | Intercepted calls, cutoff checks, no sentiment-driven forecast. [Adaption](backend/ADAPTION.md) is optional. |
+| External Adaption and NewsAPI probes | BLOCKED | Explicit usage approval and applicable service entitlements required. Neither was invoked live. |
+| PostgreSQL and recovery | PASS | Local restricted-role replay, receipt ownership, migrations and 34-table restore verification. |
+| Hosted verification | BLOCKED | Provide a separate approved staging target and restricted credentials in the [staging runbook](HOSTED_VERIFICATION.md). |
+| Kapso and n8n safeguards | PASS | Signed receipt matching, cross-user rejection and deduplication tested with fixtures. Local n8n ready with 12 matched definitions and zero active. |
+| Sandbox delivery | BLOCKED | Resolve the conflicting LIVE phone status with Kapso, approve a reachable HTTPS callback, verify recipient ownership and opt-in, then separately approve one sandbox message. No message sent. |
+| Live preflight | BLOCKED | [Antigravity](ANTIGRAVITY_MINIMAL_HANDOFF.md) needs approved account access and a read-only token. Nine cases below excluded for this push because they exercise the deferred adapter or its orchestration. Automatic approval review declined the unrestricted local run. |
+| Production rollout | BLOCKED | Separate authorization and hosted acceptance required. |
+| Trading and automated execution | NOT APPLICABLE | Research only. |
+
+## Previous checks from e1db6f6
 
 - **PASS** for private cloud inspection, synthetic four-horizon benchmark, grouped embargo and inner tuning tests. [Inspection limits](KAGGLE_INTEGRATION_REPORT.md) prevent release. No real metrics or intraday predictions.
 - **PASS** for the private index snapshot and opt-in news context UI using fixtures. Adaption tests cover the 4,096-byte prompt limit, 256 output tokens, five-minute cache of approved identifiers (128 entries) and one connect-timeout retry within the total deadline. No paid or live explanation request.

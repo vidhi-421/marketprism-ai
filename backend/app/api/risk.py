@@ -54,7 +54,8 @@ def calculate(
     request.state.chat_status = result.data_status
     result = guidance(result, data, inputs)
     if (
-        request.url.path.endswith("/risk-guidance")
+        as_of is None
+        and request.url.path.endswith("/risk-guidance")
         and request.query_params.get("explain") == "true"
     ):
         result.explanation = asyncio.run(

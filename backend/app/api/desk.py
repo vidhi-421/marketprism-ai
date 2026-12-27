@@ -4,14 +4,14 @@ import hashlib
 import json
 import math
 import os
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg.rows import dict_row
 
-from app.adapters.exchanges import today
+from app.adapters.exchanges import IST, today
 from app.adapters.newsapi import headlines
 from app.api.routes import analysis
 from app.db.store import fingerprint
@@ -36,6 +36,56 @@ def envelope(request, source, exchange, stamp, received, **fields):
             reason="no_verified_observations",
         )
     return result
+
+
+@router.get("/{isin}/quote")
+def archive_quote(
+    request: Request, isin: str, exchange: Exchange, as_of: date | None = None
+) -> dict:
+    """Historical close only. No network fallback or quote entitlement implied."""
+    coverage.require(request)
+    now = datetime.now(UTC)
+    last = now.astimezone(IST).date()
+    day = as_of or last
+    if day > last:
+        raise HTTPException(422, "Future session")
+    cutoff = min(now, datetime.combine(day, time.max, IST))
+    source = exchange + " UDiFF EOD"
+    with coverage.connection() as db:
+        records = archive.window(
+            db, isin.upper(), exchange, day, limit=1, known_by=cutoff
+        )
+    if not records:
+        return coverage.response(
+            request,
+            "UNAVAILABLE",
+            source,
+            None,
+            None,
+            exchange=exchange,
+            abstained=True,
+            reason="no_verified_history",
+            close=None,
+        )
+    try:
+        dates, bars = archive.validate(records)
+    except ValueError:
+        raise HTTPException(503, "Invalid observation") from None
+    stale = (day - dates[-1]).days > 3
+    return coverage.response(
+        request,
+        "STALE" if stale else "HISTORICAL",
+        source,
+        dates[-1],
+        records[0][2],
+        isin=isin.upper(),
+        exchange=exchange,
+        symbol=records[0][3],
+        close=None if stale else bars[-1].close,
+        abstained=stale,
+        reason="stale_archive" if stale else None,
+        as_of=day,
+    )
 
 
 @router.get("/indices")

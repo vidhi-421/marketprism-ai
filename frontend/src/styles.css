@@ -1647,3 +1647,28 @@ body.advanced #lesson {
     margin-right: 0;
   }
 }
+
+.chat-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.chat-controls label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.chat-controls input,
+.chat-controls select {
+  width: 100%;
+  min-width: 0;
+}
+#answer {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#answer p:first-child { font-weight: 600; }
+#answer p:nth-child(n + 3) { font-size: 13px; }

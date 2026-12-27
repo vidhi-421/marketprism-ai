@@ -487,32 +487,48 @@
           </p>
         </section>
         <section id="chat">
-          <h2><span data-icon="chat"></span>Research Chat</h2>
+          <h2><span data-icon="chat"></span>Ask MarketPrism</h2>
+          <p id="chatCutoff" class="caption"></p>
+          <div class="chat-controls">
+            <label>Source<select id="chatMode"><option value="desk">Research archive</option><option value="market">Market overview / NSE</option></select></label>
+            <label>Symbol or ISIN<input id="chatSymbol" maxlength="40" placeholder="Choose a stock" autocomplete="off"></label>
+            <label>Exchange<select id="chatExchange"><option>NSE</option><option>BSE</option></select></label>
+            <label>Horizon<select id="chatHorizon"><option>1D</option><option>5D</option><option>20D</option><option>60D</option></select></label>
+          </div>
           <form id="ask">
             <input
               name="question"
-              placeholder="Ask about the market or NSE corporate actions"
+              id="chatQuestion" placeholder="Ask about risk, news or a forecast" autocomplete="off"
               required
               minlength="3"
               maxlength="500"
               aria-label="Research question"
-            /><select name="locale" aria-label="Language">
+            /><select id="chatLanguage" name="locale" aria-label="Language">
               <option>english</option>
               <option>hinglish</option></select
             ><button>Ask</button>
           </form>
           <div class="quick-prompts" id="quickPrompts" aria-label="Sample research questions">
-            <button type="button" data-prompt="Give a market overview">
+            <button type="button" data-prompt="Last closing price">Historical close</button>
+            <button type="button" data-prompt="What is the outlook?">Forecast</button>
+            <button type="button" data-prompt="Is stock ka risk kitna hai?" data-locale="hinglish">Risk in Hinglish</button>
+            <button type="button" data-prompt="News sentiment?">News sentiment</button>
+            <button type="button" data-prompt="Why did this prediction change?">What changed?</button>
+            <button type="button" data-mode="market" data-prompt="Give a market overview">
               Market overview
             </button>
-            <button type="button" data-prompt="Bazaar overview hinglish mein batao" data-locale="hinglish">
+            <button type="button" data-mode="market" data-prompt="Bazaar overview hinglish mein batao" data-locale="hinglish">
               Bazaar summary (Hinglish)
             </button>
-            <button type="button" data-prompt="Recent NSE corporate actions summary">
+            <button type="button" data-mode="market" data-prompt="Recent NSE corporate actions summary">
               Corporate actions
             </button>
           </div>
-          <p id="answer" role="status"></p>
+          <div class="quick-prompts">
+            <button type="button" id="retryChat" hidden>Retry question</button>
+          </div>
+          <div id="answer" role="status" aria-live="polite"></div>
+          <small>Educational research only. Not personalised investment advice.</small>
         </section>
         <section id="system" aria-labelledby="system-title">
           <div class="heading">

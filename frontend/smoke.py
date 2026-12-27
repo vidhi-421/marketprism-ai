@@ -16,6 +16,29 @@ def respond(route):
     path = url.path
     if not path.startswith("/v1/"):
         return route.fulfill(path=root / (path[1:] or "index.html"))
+    if path == "/v1/chat/research":
+        body = route.request.post_data_json
+        if body["question"] == "Retry fixture" and not getattr(
+            respond, "retried", False
+        ):
+            respond.retried = True
+            return route.fulfill(status=500, json={})
+        ctx = body["context"]
+        return route.fulfill(
+            json={
+                "data_status": "STALE",
+                "abstained": True,
+                "reason": "forecast_expired",
+                "answer": "Forecast expire ho gaya hai.",
+                "source": "Fixture archive",
+                "source_timestamp": "2025-01-24",
+                "symbols": [ctx["symbol"]],
+                "horizon": ctx["horizon"],
+                "exchange": ctx["exchange"],
+                "intent": "forecast",
+                "disclaimer": "Research only.",
+            }
+        )
     if path == "/v1/desk/indices":
         return route.fulfill(
             json={
@@ -685,6 +708,22 @@ if __name__ == "__main__":
             assert page.evaluate("document.body.scrollWidth <= window.innerWidth"), (
                 width
             )
+            page.locator("#chatSymbol").fill("TEST")
+            page.locator("#chatExchange").select_option("BSE")
+            page.locator("#chatHorizon").select_option("20D")
+            page.locator("#chatQuestion").fill("Retry fixture")
+            page.locator("#ask button").click()
+            if width == 1440:
+                page.locator("#retryChat").click()
+            page.locator("#answer").get_by_text(
+                "Forecast expire ho gaya hai."
+            ).wait_for()
+            summary = page.locator("#answer").inner_text()
+            assert all(
+                x in summary
+                for x in ("STALE", "BSE", "TEST", "20D", "2025-01-24", "Research only")
+            )
+            assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
             page.locator("#menu").click()
             if width < 1000:
                 page.locator("#nav").wait_for()

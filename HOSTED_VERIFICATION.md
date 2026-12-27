@@ -1,5 +1,11 @@
 # Staging verification and release record
 
+## Research chat acceptance from addbd5b
+
+**PASS** on isolated local PostgreSQL. An API-role fixture resolves a BSE code, withholds stale evidence and rejects a daily row received after the replay cutoff. The restore rehearsal matched 34 tables across four schemas. **HOSTED_VERIFICATION_BLOCKED** because MARKETPRISM_STAGING_REF and ALLOW_STAGING_VERIFICATION=true are absent. The dedicated production project was not used.
+
+On separately approved staging, run the read-only verifier below first. Confirm bearer isolation and read-only archive access. A normal chat POST writes audit metadata. Keep it outside the read-only catalog rehearsal. Never issue a signed sandbox event or change consent during this check.
+
 ## Current verification boundary
 
 **HOSTED_VERIFICATION_BLOCKED**. The staging guard declined access without a separately approved target. No external database was accessed. The disposable PostgreSQL rehearsal ran core migrations twice, generated DEMO observations, applied the optional schemas and restored four schemas to a second database. The restricted catalog checks and ordered content digests matched across 34 tables. This does not verify hosted authentication, storage recovery or staging privileges.

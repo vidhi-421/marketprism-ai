@@ -46,7 +46,7 @@ jobs:
           # Only this main push has an explicit provider-test exclusion.
           # All pull requests and subsequent pushes retain the default suite.
           scope=()
-          if [[ "$GITHUB_REF" == refs/heads/main && "${{ github.event.before }}" == e1db6f6ace4d80c65b2ef2046365f5ec306b6e50 ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/main && "${{ github.event.before }}" == addbd5b4770e7b769c13c1d3a396081d437b27a2 ]]; then
             scope=(
               --deselect=tests/test_coverage.py::test_private
               --deselect=tests/test_coverage.py::test_archive

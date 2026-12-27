@@ -1,3 +1,4 @@
+import { researchChat } from "./chat.js";
 import { noteText, label, pct, query, forecastRows, explain, setBadge } from "./model.js";
 import { RiskGuidancePanel } from "./risk.js";
 import { PlanningGuide } from "./planning.js";
@@ -24,14 +25,16 @@ let token = "",
   run = 0,
   selection = 0,
   current,
-  chat = 0,
+
   archiveFiltersLoaded = false;
 const size = 12;
 
+const chat = researchChat(api);
 const mlDashboard = MLDashboard(el("mlContent"), el("mlBadge"), el("mlLang"), api);
 const quantPanel = QuantPanel(el("quantContent"), el("quantBadge"), api);
 const dashboard = Dashboard(api, choose, (h) => {
   mlDashboard.setHorizon(h);
+  chat.changeHorizon(h);
   if (current) quantPanel.load(current, h);
 });
 const systemPanel = SystemPanel(el("systemPanel"), el("systemBadge"), api);
@@ -88,6 +91,7 @@ async function api(path, body, method = undefined) {
     redirect: "error",
     signal: AbortSignal.timeout(30000),
   });
+  if (!res.ok && path.startsWith("chat/research") && [403, 503, 504].includes(res.status)) return res.json();
   if (!res.ok) throw Error("Unavailable · HTTP " + res.status);
   return res.json();
 }
@@ -138,6 +142,7 @@ function choose(item) {
     clearDetail();
     dashboard.show(item);
     mlDashboard.loadForListing(item, false);
+    chat.reset(item);
     quantPanel.load(item, /** @type {HTMLSelectElement} */ (el("horizon")).value);
     RiskGuidancePanel(el("risk"), api, item.isin, item.exchange);
     const panel = el("detail");
@@ -192,6 +197,7 @@ function clearDetail() {
 async function load(reset = true) {
   const id = ++run;
   current = undefined;
+  chat.reset();
   syncWatchButton();
   guide.choose(null);
   dashboard.reset();
@@ -270,6 +276,7 @@ async function load(reset = true) {
 async function detail(date) {
   clearDetail();
   current.date = date;
+  chat.reset(current);
   dashboard.show(current, date);
   mlDashboard.loadForListing(current, true);
   quantPanel.load(current, /** @type {HTMLSelectElement} */ (el("horizon")).value);
@@ -482,8 +489,7 @@ el("access").onsubmit = async (e) => {
   input.value = "";
   form("search").reset();
   el("disconnect").hidden = false;
-  chat++;
-  el("answer").textContent = "";
+  chat.reset();
   ranked = true;
   archiveFiltersLoaded = false;
   const active = token;
@@ -573,35 +579,5 @@ el("alert").onsubmit = async (e) => {
     if (id === selection) el("cross").textContent = "Alert unavailable.";
   }
 };
-el("quickPrompts").onclick = (e) => {
-  const btn = e.target instanceof Element ? e.target.closest("button") : null;
-  if (!btn) return;
-  const f = form("ask");
-  /** @type {HTMLInputElement} */ (f.elements.namedItem("question")).value =
-    btn.dataset.prompt || "";
-  if (btn.dataset.locale)
-    /** @type {HTMLSelectElement} */ (f.elements.namedItem("locale")).value =
-      btn.dataset.locale;
-  f.requestSubmit();
-};
-el("ask").onsubmit = async (e) => {
-  e.preventDefault();
-  const id = ++chat;
-  el("answer").textContent = "Checking source…";
-  try {
-    const question = values("ask");
-    const d = await api("chat/research", question);
-    if (id === chat)
-      el("answer").textContent =
-        label(d) +
-        " · " +
-        d.answer +
-        " " +
-        d.delay_notice +
-        noteText(d, String(question.locale));
-  } catch {
-    if (id === chat)
-      el("answer").textContent = "Research unavailable or blocked.";
-  }
-};
+
 load();

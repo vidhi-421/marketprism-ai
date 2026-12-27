@@ -1,5 +1,11 @@
 # MarketPrism AI — Official Data Sources & Licensing Matrix
 
+## Research chat evidence
+
+Authenticated `GET /v1/desk/{isin}/quote?exchange=NSE&as_of=YYYY-MM-DD` reads the latest matching unadjusted daily close. The date is optional. Both listing and daily receipt must be available at the IST cutoff. An age above three calendar days withholds the close. It never contacts a broker or treats EOD as live. The archived master, daily candles and checksummed index snapshots are separate inputs.
+
+[Desk chat](backend/CHATBOT.md) reads promoted predictions through the same forecast gate as the dashboard. Descriptive history cannot replace failed model evidence. Current news may include explicitly enabled NewsAPI data. Replay uses timestamped archived disclosures only. No additional data licences were assumed.
+
 ## Private index and news inputs
 
 The [panel audit](KAGGLE_INTEGRATION_REPORT.md) covers NSE equities only. It grants no additional rights for BSE, benchmarks, fundamentals, sector data, NAVs or macro data. Keep unavailable inputs empty.

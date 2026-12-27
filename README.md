@@ -2,6 +2,10 @@
 
 Read-only FastAPI equity research and a lightweight dashboard. The default directory and replay are **DEMO**. Private exchange-file analysis is **HISTORICAL**. The optional NSE research chat labels delayed observations separately. No messaging transport is required.
 
+## Ask MarketPrism
+
+Open Research Chat to ask about a selected listing, switch NSE/BSE, inspect a historical close or compare forecast releases. Use the [API contract and bilingual examples](backend/CHATBOT.md), [optional Adaption settings](backend/ADAPTION.md) and [readiness matrix](READINESS.md). The archive mode uses application evidence only. No model key is needed for the deterministic answers.
+
 ## Local validation and setup
 
 - Use [the API guide](backend/README.md#private-daily-forecast) to configure private access. The signed-in quantitative panel requests the selected exchange, ISIN and horizon from `POST /v1/forecast`. The public dashboard uses DEMO replay. Historical replay excludes current model calls.

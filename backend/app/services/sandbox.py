@@ -156,6 +156,20 @@ def dispatch(uid, event_id, category):
     return _result(state, mode)
 
 
+def latest_confirmation(uid):
+    """Return only a recorded terminal webhook receipt for this private user."""
+    _require_local()
+    with connection() as db:
+        _scope(db, uid)
+        return db.execute(
+            """select e.status,e.created_at from marketprism.kapso_events e
+            join marketprism.kapso_events a using(user_id,event_key,message_key)
+            where e.user_id=%s and e.status in ('delivered','read') and a.status='accepted'
+            order by e.created_at desc limit 1""",
+            (uid,),
+        ).fetchone()
+
+
 def status(uid, event_id):
     _require_local()
     with connection() as db:

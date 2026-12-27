@@ -1,5 +1,11 @@
 # Local WhatsApp sandbox
 
+## Private chat receipt lookup
+
+The exact question “WhatsApp delivery status” in [desk chat](CHATBOT.md) reads the caller's local sandbox ledger under marketprism_sandbox and the caller's RLS scope. A delivered/read record must match an accepted event on user, event key and message key. Only the receipt state and ledger timestamp leave the reader. Mock success, an accepted request, an unrelated user's receipt or a late sent callback cannot establish delivery. This is a historical confirmation, not the state of every message.
+
+The existing signed Kapso webhook remains the only external receipt path. Chat has no send, consent update, workflow activation or webhook registration action. The existing five-event registration was not changed. No live receipt or new recipient verification is claimed.
+
 ## Sandbox readiness
 
 **PASS** for local workflow import. n8n 2.50.20 returned HTTP 200 on both /healthz and /healthz/readiness at 127.0.0.1:5678. The owner workspace contained all 12 imported workflows, zero active. Both definition validators passed. No schedules, credentials or messaging were enabled.

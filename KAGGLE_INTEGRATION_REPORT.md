@@ -1,5 +1,11 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Chat integration review from addbd5b
+
+**REAL_TRAINING_BLOCKED**. Both ALLOW_REAL_MARKET_TRAINING and REAL_DATASET_LICENSE_APPROVED were still disabled. Reused the private inspection below without fetching raw records or submitting another job. No new mounted version was verified. Retain all provenance, version, hash, calendar, survivorship, timing and corporate action conditions below.
+
+The synthetic four-horizon regression checks the purged split order, holdout comparisons, calibration, interval diagnostics and abstention. Chat uses the promoted snapshot reader only. It cannot train or promote a model. For 1D, 5D, 20D and 60D, real accuracy, precision, recall, F1, MAE, RMSE, Brier, ECE, MCE, interval coverage and width, abstention rate and drawdown remain **NOT MEASURED**.
+
 ## Private cloud inspection from e1db6f6
 
 **PARTIAL**. Private offline CPU notebook `vidhucode/marketprism-private-panel-audit` ran inspection only. [NSE India adjusted equity panel](https://www.kaggle.com/datasets/timontunes/nse-india-adjusted-equity-panel) was listed as version 3, CC BY-NC 4.0. Listing metadata does not prove upstream permissions or pin a mounted version. No commercial use was approved. Only aggregate diagnostics and hashes were retrieved.
