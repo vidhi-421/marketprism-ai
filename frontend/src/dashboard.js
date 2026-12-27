@@ -28,13 +28,24 @@ function optionGroup(id, update) {
     };
 }
 const symbols = ["NIFTY 50", "SENSEX", "BANK NIFTY", "INDIA VIX"];
-function indices() {
+function indices(items = []) {
+  el("indices").replaceChildren();
   for (const [i, name] of symbols.entries()) {
     const card = node("article", "", "index");
     const roundel = node("span", "", "indexMark mark" + i);
     roundel.append(icon(["layers", "building", "wallet", "trend"][i]));
     const text = node("div");
     text.append(node("h3", name), node("span", "Unavailable · No index feed"));
+    const item = items.find((entry) => entry.name === name);
+    if (item) {
+      const value = !item.abstained && item.data_status === "HISTORICAL" &&
+        Number.isFinite(item.close) && item.close > 0
+        ? item.close.toLocaleString("en-IN") + " / Historical"
+        : item.data_status === "STALE" ? "Stale / withheld" : "Unavailable";
+      text.replaceChildren(node("h3", name), node("span", value),
+        node("small", item.source + " / " + item.source_timestamp.slice(0, 10)));
+      card.title = item.source_timestamp;
+    }
     card.append(roundel, text);
     el("indices").append(card);
   }
@@ -345,6 +356,7 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
     };
   }
   function reset() {
+    indices();
     active++;
     generation++;
     cache = new Map();
@@ -449,6 +461,13 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
   }
   function populate(data, items, venue, privateAccess) {
     const id = generation;
+    if (privateAccess) {
+      api("desk/indices").then((result) => {
+        if (id === generation && Array.isArray(result.items)) indices(result.items);
+      }).catch(() => {
+        if (id === generation) indices();
+      });
+    }
     setBadge(el("feed"), data.data_status || "UNAVAILABLE");
     el("subtitle").textContent =
       [data.source, data.source_timestamp?.slice(0, 10)]

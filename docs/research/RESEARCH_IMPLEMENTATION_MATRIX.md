@@ -1,5 +1,14 @@
 # Research Implementation Matrix (Traceability)
 
+## Research validation from e1db6f6
+
+| Check | Result | Evidence and limits |
+|---|---|---|
+| Panel integrity | PARTIAL | [Cloud diagnostics](../../KAGGLE_INTEGRATION_REPORT.md) detected possible gaps and missing point-in-time evidence. No targets from supplied feature files enter OHLCV records. |
+| Date grouping | PASS | Cross-sectional splits support an explicit extra session embargo after the horizon purge. Tests keep all rows on a date together. |
+| Bounded search | PASS | Three logistic C values (0.1, 1, 10) scored by Brier loss on the last fifth of the training slice, with a horizon purge plus one session. Scaling fits the inner prefix only. Synthetic tests perturb data after the slice. This diagnostic never changes model promotion. |
+| External validation | BLOCKED | No licensed point-in-time benchmark or verified minute sample. Synthetic folds, calibration and conformal tests establish software behavior only. |
+
 ## Validation update from 3719ed5
 
 | Component | Evidence | Limit |

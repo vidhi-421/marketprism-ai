@@ -49,6 +49,7 @@ def response(value="context"):
 
 @pytest.fixture
 def configured(monkeypatch):
+    monkeypatch.setattr(providers, "_choices", {})
     monkeypatch.setenv("ADAPTION_ENABLED", "true")
     monkeypatch.setenv("ADAPTION_MODEL", MODEL)
     # Simulate presence at the config boundary. No credential or network access.
@@ -254,3 +255,23 @@ def test_assessment_api_is_private_and_numerically_identical(configured):
     facts = json.loads(send.call_args.args[1]["input"])
     assert set(facts) == {"topic", "data_status", "plain", "context", "abstained"}
     assert "Private goal" not in str(facts) and "80000" not in str(facts)
+
+
+def test_selector_budget_retry_and_cache(configured):
+    provider = providers.AdaptionProvider()
+    with patch.object(
+        providers, "post", side_effect=[httpx.ConnectTimeout("offline"), response()]
+    ) as send:
+        assert asyncio.run(provider.select("verified")) == "context"
+        assert asyncio.run(provider.select("verified")) == "context"
+        assert send.call_count == 2
+        assert send.call_args.args[1]["max_output_tokens"] <= 256
+        with pytest.raises(ValueError):
+            asyncio.run(provider.select("x" * 4097))
+        assert send.call_count == 2
+    with patch.object(
+        providers, "post", side_effect=httpx.ReadTimeout("ambiguous")
+    ) as send:
+        with pytest.raises(httpx.ReadTimeout):
+            asyncio.run(provider.select("other"))
+        assert send.call_count == 1

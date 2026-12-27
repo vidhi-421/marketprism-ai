@@ -1,11 +1,13 @@
 """Optional, constrained explanation selection. No market or profile access."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
 import re
 from os import getenv
+from threading import Lock
 from time import monotonic
 from typing import Protocol
 
@@ -52,6 +54,10 @@ async def post(url, payload, headers=None):
             return json.loads(raw)
 
 
+_choices: dict[bytes, tuple[float, str]] = {}
+_cache_lock = Lock()
+
+
 class AdaptionProvider:
     name = "Adaption"
 
@@ -67,18 +73,34 @@ class AdaptionProvider:
         timeout = float(getenv("ADAPTION_TIMEOUT_SECONDS", "20"))
         if not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError
-        async with asyncio.timeout(timeout):
-            data = await post(
+        if len(prompt.encode()) > 4096:
+            raise ValueError
+        digest = hashlib.sha256((model + "\0" + prompt).encode()).digest()
+        with _cache_lock:
+            cached = _choices.get(digest)
+            if cached and cached[0] > monotonic():
+                return cached[1]
+
+        async def request():
+            return await post(
                 URL,
                 dict(
                     model=model,
                     input=prompt,
                     instructions=SYSTEM,
                     store=False,
-                    max_output_tokens=1024,
+                    max_output_tokens=256,
                 ),
                 {"Authorization": "Bearer " + key},
             )
+
+        async with asyncio.timeout(timeout):
+            try:
+                data = await request()
+            except httpx.ConnectTimeout:
+                # Only retry a failed connection, never an ambiguous submitted request.
+                await asyncio.sleep(0.1)
+                data = await request()
         if (
             data.get("status") != "completed"
             or data.get("error")
@@ -94,7 +116,14 @@ class AdaptionProvider:
             or part["type"] != "output_text"
         ):
             raise ValueError
-        return part["text"]
+        choice = part["text"].strip()
+        if choice not in ("plain", "context"):
+            raise ValueError
+        with _cache_lock:
+            if len(_choices) >= 128:
+                _choices.pop(next(iter(_choices)))
+            _choices[digest] = (monotonic() + 300, choice)
+        return choice
 
 
 class OllamaProvider:

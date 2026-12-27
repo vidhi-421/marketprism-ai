@@ -9,6 +9,45 @@ function node(tag, text = "", cls = "") {
 
 export function renderDisclosures(container, api, isin, exchange, activeRef) {
   container.replaceChildren();
+  const context = node("div", "", "event-list");
+  context.setAttribute("aria-live", "polite");
+  const load = document.createElement("button");
+  load.type = "button";
+  load.textContent = "Check news context";
+  load.onclick = async () => {
+    load.disabled = true;
+    context.replaceChildren(node("p", "Checking published and received times...", "caption"));
+    try {
+      const data = await api("desk/" + encodeURIComponent(isin) + "/news?" + query({ exchange }));
+      if (!activeRef()) return;
+      if (data.abstained || data.data_status !== "HISTORICAL" || !data.items?.length) {
+        context.replaceChildren(node("p", "No eligible news at this cutoff.", "state-box"));
+        return;
+      }
+      context.replaceChildren(
+        node("p", label(data), "caption"),
+        node("p", "Historical context only. Sentiment does not affect forecasts.", "caption"),
+      );
+      for (const item of data.items.filter((x) => x.source_tier === "unverified").slice(0, 5)) {
+        const article = node("article", "", "event-card");
+        article.append(
+          node("strong", item.headline),
+          node("p", item.source + " (unverified) / Published " + item.published_at +
+            " / Received " + item.received_at, "caption"),
+        );
+        context.append(article);
+      }
+      if (Number.isFinite(data.weighted_sentiment)) {
+        context.append(node("p", "Headline sentiment (-1 to +1) " +
+          data.weighted_sentiment.toFixed(2), "caption"));
+      }
+    } catch {
+      if (activeRef()) context.replaceChildren(node("p", "News context unavailable.", "state-box"));
+    } finally {
+      load.disabled = false;
+    }
+  };
+  container.append(load, context);
   const kinds = [
     ["news", "News"],
     ["action", "Corporate Actions"],

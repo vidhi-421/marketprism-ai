@@ -1,6 +1,11 @@
 """Read-only research archive. All operations require private authentication."""
 
+import hashlib
+import json
+import math
+import os
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -31,6 +36,96 @@ def envelope(request, source, exchange, stamp, received, **fields):
             reason="no_verified_observations",
         )
     return result
+
+
+@router.get("/indices")
+def indices(request: Request):
+    """Optional licensed snapshots for the private research group only."""
+    coverage.require(request)
+    source = "Authorized index snapshot"
+
+    def unavailable(reason):
+        return coverage.response(
+            request,
+            "UNAVAILABLE",
+            source,
+            None,
+            None,
+            abstained=True,
+            reason=reason,
+            items=[],
+        )
+
+    if os.getenv("INDEX_SNAPSHOT_AUTHORIZED") != "true":
+        return unavailable("index_rights_unconfirmed")
+    try:
+        with Path(os.environ["INDEX_SNAPSHOT_PATH"]).open("rb") as stream:
+            raw = stream.read(16385)
+        if (
+            len(raw) > 16384
+            or hashlib.sha256(raw).hexdigest() != os.environ["INDEX_SNAPSHOT_SHA256"]
+        ):
+            return unavailable("index_checksum_mismatch")
+        rows = json.loads(raw)
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 4:
+            raise ValueError
+        seen = set()
+        items = []
+        now = datetime.now(UTC)
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != {
+                "name",
+                "source",
+                "source_timestamp",
+                "received_timestamp",
+                "close",
+            }:
+                raise ValueError
+            name = row["name"]
+            expected = "BSE" if name == "SENSEX" else "NSE"
+            if (
+                name not in ("NIFTY 50", "SENSEX", "BANK NIFTY", "INDIA VIX")
+                or name in seen
+                or row["source"] != expected
+            ):
+                raise ValueError
+            seen.add(name)
+            value = row["close"]
+            stamp = datetime.fromisoformat(row["source_timestamp"])
+            received = datetime.fromisoformat(row["received_timestamp"])
+            if (
+                type(value) not in (float, int)
+                or not math.isfinite(value)
+                or value <= 0
+                or not stamp <= received <= now
+            ):
+                raise ValueError
+            stale = now - stamp > timedelta(hours=24)
+            items.append(
+                dict(
+                    name=name,
+                    source=expected,
+                    source_timestamp=stamp,
+                    received_timestamp=received,
+                    close=None if stale else value,
+                    data_status="STALE" if stale else "HISTORICAL",
+                    abstained=stale,
+                    reason="stale_snapshot" if stale else None,
+                )
+            )
+    except (OSError, TypeError, ValueError, KeyError, OverflowError, RecursionError):
+        return unavailable("invalid_index_snapshot")
+    stale_all = all(i["abstained"] for i in items)
+    return coverage.response(
+        request,
+        "UNAVAILABLE" if stale_all else "HISTORICAL",
+        source,
+        max(i["source_timestamp"] for i in items),
+        max(i["received_timestamp"] for i in items),
+        abstained=stale_all,
+        reason="stale_snapshot" if stale_all else None,
+        items=items,
+    )
 
 
 @router.get("/filters")

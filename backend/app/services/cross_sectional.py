@@ -19,10 +19,19 @@ def date_grouped_purged_splits(
     dates: list[date],
     horizon: int,
     *,
+    embargo: int = 0,
     fractions: tuple[float, float, float, float] = (0.50, 0.15, 0.15, 0.20),
 ) -> dict[str, np.ndarray]:
     """Chronological splits grouped by trading date with horizon-session purging."""
-    if horizon < 1 or not np.isclose(sum(fractions), 1.0):
+    if (
+        type(horizon) is not int
+        or horizon < 1
+        or type(embargo) is not int
+        or embargo < 0
+        or len(fractions) != 4
+        or min(fractions) <= 0
+        or not np.isclose(sum(fractions), 1.0)
+    ):
         raise ValueError("Invalid horizon or split fractions")
     unique_dates = sorted(set(dates))
     n_d = len(unique_dates)
@@ -31,10 +40,11 @@ def date_grouped_purged_splits(
     c1 = int(fractions[0] * n_d)
     c2 = int((fractions[0] + fractions[1]) * n_d)
     c3 = int((fractions[0] + fractions[1] + fractions[2]) * n_d)
+    gap = horizon + embargo
     ranges = {
-        "train": unique_dates[: max(0, c1 - horizon)],
-        "cal": unique_dates[c1 : max(c1, c2 - horizon)],
-        "validation": unique_dates[c2 : max(c2, c3 - horizon)],
+        "train": unique_dates[: max(0, c1 - gap)],
+        "cal": unique_dates[c1 : max(c1, c2 - gap)],
+        "validation": unique_dates[c2 : max(c2, c3 - gap)],
         "test": unique_dates[c3:],
     }
     if any(len(v) == 0 for v in ranges.values()):

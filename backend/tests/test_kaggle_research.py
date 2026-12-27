@@ -392,6 +392,7 @@ def test_purged_comparison_all_horizons_on_synthetic_history(monkeypatch):
     for label, report in result["horizons"].items():
         h = int(label[:-1])
         assert set(report["holdout"]) == set(BASE) | set(models()) | {"ensemble"}
+        assert report["inner_logistic_search"]["research_only"]
         assert len(report["walk_forward"]) == 3
         for fold in report["walk_forward"]:
             assert fold["train_end"] + h < fold["probability_start"]
@@ -411,3 +412,67 @@ def test_purged_comparison_all_horizons_on_synthetic_history(monkeypatch):
                 report["abstained"] and "missing_evidence_history" in report["reasons"]
             )
             assert "probability_up" not in report
+
+
+def test_panel_cloud_audit(tmp_path):
+    import runpy
+    from pathlib import Path
+
+    inspect = runpy.run_path(
+        str(Path(__file__).resolve().parents[2] / "kaggle" / "audit_panel.py")
+    )["audit"]
+    frame = data(4).drop(index=2)
+    frame.columns = [
+        c.upper() if c in ("date", "symbol") else c.upper() + "_ADJ" for c in frame
+    ]
+    frame = frame.rename(columns={"VOLUME_ADJ": "QTY_ADJ"})
+    frame["FWD_RET_5"] = 1
+    frame["SEGMENT"] = 1
+    extra = frame.iloc[[0]].copy()
+    extra["SYMBOL"] = "SECOND"
+    extra["DATE"] = str(day + timedelta(days=2))
+    extra["LOW_ADJ"] = 0
+    path = tmp_path / "prices_fixture.csv"
+    pd.concat([frame, extra, extra]).to_csv(path, index=False)
+    result = inspect(tmp_path)
+    assert result["candidate_gaps"] == result["duplicate_keys"] == 1
+    assert result["excluded_columns"] == ["FWD_RET_5"]
+    assert result["files"][path.name]["invalid_ohlcv"] == 2
+    assert (
+        result["files"][path.name]["sha256"]
+        == hashlib.sha256(path.read_bytes()).hexdigest()
+    )
+    assert not result["trained"]
+
+
+def test_future_columns_stripped_before_records(monkeypatch):
+    original = pd.DataFrame.itertuples
+
+    def check(frame, **kwargs):
+        assert not any(c.startswith(("fwd", "lead", "target")) for c in frame)
+        return original(frame, **kwargs)
+
+    monkeypatch.setattr(pd.DataFrame, "itertuples", check)
+    audit(data(12).assign(FWD_RET_5=1, FWD_EXC_10=1, LEAD_PRICE=1, target=1))
+
+
+def test_embargo_and_inner_search_isolation():
+    from app.services.cross_sectional import date_grouped_purged_splits
+    from app.services.kaggle_research import inner_logistic_search
+
+    dates = [day + timedelta(days=i // 2) for i in range(400)]
+    parts = date_grouped_purged_splits(dates, 5, embargo=2)
+    blocks = list(parts.values())
+    for a, b in zip(blocks, blocks[1:]):
+        assert (dates[b[0]] - dates[a[-1]]).days == 8
+    with pytest.raises(ValueError):
+        date_grouped_purged_splits(dates, 5, embargo=-1)
+    rng = np.random.default_rng(421)
+    x, y = rng.normal(size=(300, 4)), rng.normal(size=300)
+    idx = np.arange(200)
+    first = inner_logistic_search(x, y, idx, 5)
+    assert first["fit_end"] + 6 < first["validation_start"]
+    assert len(first["brier"]) == 3
+    x[200:] = 1e6
+    y[200:] = 0
+    assert first == inner_logistic_search(x, y, idx, 5)

@@ -65,3 +65,54 @@ def test_reject_invalid_before_database(change):
     )
     with pytest.raises(ValueError):
         ingest(None, [json.dumps(item | change)])
+
+
+def test_private_index_snapshot(monkeypatch, tmp_path):
+    import hashlib
+    from secrets import token_hex
+    from uuid import uuid4
+
+    path = "/v1/desk/indices"
+    token = token_hex()
+    monkeypatch.setenv(
+        "PRIVATE_USERS",
+        json.dumps({str(uuid4()): hashlib.sha256(token.encode()).hexdigest()}),
+    )
+    headers = {"Authorization": "Bearer " + token}
+    assert client.get(path).status_code == 401
+
+    def get():
+        result = client.get(path, headers=headers)
+        assert result.status_code == 200
+        return result.json()
+
+    monkeypatch.delenv("INDEX_SNAPSHOT_AUTHORIZED", raising=False)
+    assert get()["abstained"]
+    monkeypatch.setenv("INDEX_SNAPSHOT_AUTHORIZED", "true")
+    file = tmp_path / "index.json"
+    monkeypatch.setenv("INDEX_SNAPSHOT_PATH", str(file))
+    now = datetime.now(UTC)
+    row = dict(
+        name="SENSEX",
+        close=100,
+        source="BSE",
+        source_timestamp=now.isoformat(),
+        received_timestamp=now.isoformat(),
+    )
+
+    def publish(rows):
+        file.write_bytes(json.dumps(rows).encode())
+        monkeypatch.setenv(
+            "INDEX_SNAPSHOT_SHA256", hashlib.sha256(file.read_bytes()).hexdigest()
+        )
+        return get()
+
+    assert publish([row])["items"][0]["close"] == 100
+    file.write_bytes(b"[]")
+    assert get()["reason"] == "index_checksum_mismatch"
+    assert publish([row, row])["abstained"]
+    for delta in [-2, 2]:
+        result = publish(
+            [dict(row, source_timestamp=(now + timedelta(days=delta)).isoformat())]
+        )
+        assert result["abstained"] and all(x["close"] is None for x in result["items"])

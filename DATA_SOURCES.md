@@ -1,5 +1,15 @@
 # MarketPrism AI — Official Data Sources & Licensing Matrix
 
+## Private index and news inputs
+
+The [panel audit](KAGGLE_INTEGRATION_REPORT.md) covers NSE equities only. It grants no additional rights for BSE, benchmarks, fundamentals, sector data, NAVs or macro data. Keep unavailable inputs empty.
+
+Authenticated GET `/v1/desk/indices` accepts no client file path. Only after verifying the licence covers every private reader, set INDEX_SNAPSHOT_AUTHORIZED=true, INDEX_SNAPSHOT_PATH to an operator-controlled file outside Git and INDEX_SNAPSHOT_SHA256 to its independently reviewed lowercase digest. Supply a JSON array up to 16 KiB with one to four distinct records and exactly these fields.
+
+- `name` and `source` must pair SENSEX with BSE or NIFTY 50, BANK NIFTY and INDIA VIX with NSE.
+- `close` must be finite and positive. Offset-aware ISO `source_timestamp` must precede or equal `received_timestamp`, which cannot be in the future. Closes older than 24 hours are withheld. This conservative rule can suppress holidays.
+- The dashboard loads private index snapshots after authentication. News context is requested on demand. NewsAPI text stays labelled unverified, with publication and receipt times. The lexicon score is explanatory only. No provider is activated by this view.
+
 ## Internal verification from 3719ed5
 
 Public metadata matched [equity panel v3](https://www.kaggle.com/datasets/timontunes/nse-india-adjusted-equity-panel)

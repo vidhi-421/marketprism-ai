@@ -109,6 +109,15 @@ def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
     ):
         raise ValueError("Missing OHLCV or identity")
     proof = {"available", "adjusted"}.issubset(frame)
+    # Remove supplied targets before materializing records. Features are rebuilt from OHLCV.
+    frame = frame.loc[
+        :,
+        [
+            c
+            for c in frame.columns
+            if not c.startswith(("fwd", "future", "target", "lead"))
+        ],
+    ]
     columns_mapped = list(frame.columns)
     groups = {}
     symbols = {}
@@ -217,9 +226,38 @@ def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
     )
 
 
-def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width):
+def inner_logistic_search(x, y, train, h):
+    """Research-only C selection on an inner origin. Never changes registry decisions."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
+
+    start = len(train) * 4 // 5
+    if start <= h + 1 or len(train) - start < 20:
+        return {"abstained": True}
+    fit, validation = train[: start - h - 1], train[start:]
+    if fit[-1] + h + 1 >= validation[0] or len(np.unique(y[fit] > 0)) < 2:
+        return {"abstained": True}
+    scaler = StandardScaler().fit(x[fit])
+    scores = {}
+    for c in (0.1, 1.0, 10.0):
+        clf = LogisticRegression(C=c, max_iter=500, random_state=421)
+        clf.fit(scaler.transform(x[fit]), y[fit] > 0)
+        prob = clf.predict_proba(scaler.transform(x[validation]))[:, 1]
+        scores[str(c)] = float(np.mean((prob - (y[validation] > 0)) ** 2))
+    return dict(
+        fit_end=int(fit[-1]),
+        validation_start=int(validation[0]),
+        validation_end=int(validation[-1]),
+        brier=scores,
+        selected_c=min(scores, key=scores.__getitem__),
+        research_only=True,
+    )
+
+
+def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width, raw_x):
     from sklearn.linear_model import QuantileRegressor
 
+    report["inner_logistic_search"] = inner_logistic_search(raw_x, y, train, h)
     key = report["selected"]
     pred = expected[key]
     actual = y[test]
@@ -343,7 +381,11 @@ def benchmark(rows, *, width=0.2):
             names, x = matrix(bars, sector if all(sector) else None)
             prices = np.array([b.close for b in bars])[-len(x) :]
             report, _ = experiment(
-                x, prices, names, h, diagnostics=lambda *a: diagnostics(*a, width=width)
+                x,
+                prices,
+                names,
+                h,
+                diagnostics=lambda *a: diagnostics(*a, width=width, raw_x=x),
             )
             start, end = report["split_bounds"]["test"]
             observed = prices[start : end + h + 1]

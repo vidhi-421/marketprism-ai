@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 379 backend tests and 19 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from 3719ed5. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 384 backend tests and 19 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from e1db6f6. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -11,17 +11,25 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Backup and recovery | PASS | Local four-schema DEMO dump restored to a second empty database. Both passed health and the restricted read-only catalog verifier. Counts matched for 8 migration entries, 134 bars, 1 worker run, 8 demo predictions, 0 DEMO results and one each of the synthetic registry, quant outcome, sandbox event and disclosure records across 34 tables. See [recovery](backend/DATABASE.md). |
 | Analytics and forecast expiry | PASS | Missing inputs and expired forecasts abstain. Freshness applies to both model and technical paths. [POST /v1/forecast](backend/README.md#private-daily-forecast) passed local authentication, restricted-role lookup, rollback, horizon, expiry and evidence checks. |
 | Historical evaluation | PASS | Purged folds, delayed feedback, finite calibration ranks, fractional tail losses, tied selective risk and fail-closed stage tests. See the [research matrix](docs/research/RESEARCH_IMPLEMENTATION_MATRIX.md) for scientific limits. |
-| Kaggle safety | PASS | Fixture-only validation, sector and corporate disclosure cutoffs, ordered calendar and digest checks, mismatched report rejection and separate checkpoint display |
+| Kaggle safety | PASS | Private cloud aggregate inspection plus synthetic benchmark validation, sector and corporate disclosure cutoffs, ordered calendar and digest checks, mismatched report rejection and separate checkpoint display |
 | Risk, planning and funds | PASS | Deterministic calculation and abstention tests |
 | Provider privacy | PASS | Mocked explanation tests, optional external provider disabled by default |
 | Dashboard | PASS | Unit tests, production build and intercepted Edge checks passed, including replay isolation, the private forecast request, confidence display and stale abstention. |
-| Workflow definitions | PASS | Six local previews and six inactive blueprints. Zero delivery and no external requests. |
+| Workflow definitions | PASS | All 12 imported locally and inactive. Both health endpoints returned 200. Zero delivery and no external requests. |
 | Notification safety | PASS | Mock caps, opt-out, category and watchlist scope, bounded transient retries, invalid receipt rejection, redacted preview logs and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Requested browser states with intercepted data | PASS | Loading, empty, error recovery, DEMO, stale, pending and research evidence, abstention reasons, model version and timestamps. All four horizons at 375, 768 and 1440 pixels. Hosted acceptance remains separate. |
-| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Version, checksum, rights and calendar still require review. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
+| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Listing v3 and observed hashes recorded. Independent manifest, calendar, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
+
+## Current checks from e1db6f6
+
+- **PASS** for private cloud inspection, synthetic four-horizon benchmark, grouped embargo and inner tuning tests. [Inspection limits](KAGGLE_INTEGRATION_REPORT.md) prevent release. No real metrics or intraday predictions.
+- **PASS** for the private index snapshot and opt-in news context UI using fixtures. Adaption tests cover the 4,096-byte prompt limit, 256 output tokens, five-minute cache of approved identifiers (128 entries) and one connect-timeout retry within the total deadline. No paid or live explanation request.
+- **PASS** for restricted local PostgreSQL restore comparison across 34 tables and [workflow safety](backend/WHATSAPP.md).
+- **NOT TESTED** for the deferred provider. The nine excluded cases are test_private, test_archive, test_read_only (NSE and BSE), both test_upstox_backfill cases, test_partial_horizon_publication_and_22_step_orchestrator, test_missing_or_failed_stage_halts_without_logging_inputs and test_analysis_never_uses_demo_or_upstox. They exercise that adapter or its orchestration. See [future verification](ANTIGRAVITY_MINIMAL_HANDOFF.md).
+- **BLOCKED** for separate staging, recipient consent, sandbox identity verification and licensed historical evaluation. Keep production inactive.
 
 ## Internal checks from 3719ed5
 

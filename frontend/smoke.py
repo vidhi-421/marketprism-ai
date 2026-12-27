@@ -16,6 +16,21 @@ def respond(route):
     path = url.path
     if not path.startswith("/v1/"):
         return route.fulfill(path=root / (path[1:] or "index.html"))
+    if path == "/v1/desk/indices":
+        return route.fulfill(
+            json={
+                "items": [
+                    {
+                        "name": "SENSEX",
+                        "source": "BSE",
+                        "source_timestamp": "2025-01-24T10:00:00Z",
+                        "data_status": "STALE",
+                        "abstained": True,
+                        "close": None,
+                    }
+                ]
+            }
+        )
     if path == "/v1/market/overview":
         return route.fulfill(
             json={
@@ -306,6 +321,24 @@ def respond(route):
                     }
                 ],
                 "total": 1,
+            }
+        )
+    if path == "/v1/desk/fixture/news":
+        return route.fulfill(
+            json={
+                "data_status": "HISTORICAL",
+                "source": "NewsAPI",
+                "source_timestamp": "2025-01-24T10:00:00Z",
+                "weighted_sentiment": 0,
+                "items": [
+                    {
+                        "headline": "Fixture headline",
+                        "source_tier": "unverified",
+                        "source": "Fixture publisher",
+                        "published_at": "2025-01-24T10:00:00Z",
+                        "received_at": "2025-01-24T10:02:00Z",
+                    }
+                ],
             }
         )
     if path == "/v1/desk/fixture/disclosures":
@@ -667,6 +700,7 @@ if __name__ == "__main__":
         page.locator("#list").get_by_text("NSE TEST").click()
         page.get_by_text("Walk-forward results").wait_for()
         page.locator("#trendBadge").get_by_text("Sideways").wait_for()
+        page.locator("#indices").get_by_text("Stale / withheld").wait_for()
         # Verify ML dashboard full metrics & Hinglish abstention
         ml = page.locator("#mlDashboard")
         ml.get_by_text("Private Kaggle benchmark · REAL_DATA_PENDING").click()
@@ -702,6 +736,13 @@ if __name__ == "__main__":
             "Board approves quarterly financial results"
         ).wait_for()
         page.locator("#filings").get_by_text("STALE").first.wait_for()
+        filings = page.locator("#filings")
+        filings.get_by_role("button", name="Check news context").click()
+        filings.get_by_text("Fixture publisher (unverified)", exact=False).wait_for()
+        filings.get_by_text(
+            "Sentiment does not affect forecasts", exact=False
+        ).wait_for()
+        filings.get_by_text("Headline sentiment (-1 to +1) 0.00").wait_for()
         # Existing Historical model comparison details check
         page.get_by_text("Historical model comparison").click()
         page.get_by_text("daily-purged-v2").first.wait_for()

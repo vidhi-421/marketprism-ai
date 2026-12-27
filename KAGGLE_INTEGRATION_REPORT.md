@@ -1,5 +1,17 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Private cloud inspection from e1db6f6
+
+**PARTIAL**. Private offline CPU notebook `vidhucode/marketprism-private-panel-audit` ran inspection only. [NSE India adjusted equity panel](https://www.kaggle.com/datasets/timontunes/nse-india-adjusted-equity-panel) was listed as version 3, CC BY-NC 4.0. Listing metadata does not prove upstream permissions or pin a mounted version. No commercial use was approved. Only aggregate diagnostics and hashes were retrieved.
+
+- 31 files hashed. SHA-256 of sorted UTF-8 lines `<lowercase file sha256>  <basename>\n` (two spaces, LF) was `07a0c2697774138904e0a50f0f9cb06b79d84d55510fa673d98df55bb546f659`. Compare against an independently approved manifest before reuse. The inspection establishes a fingerprint only.
+- 11 price partitions shared one schema. 5,040,407 rows, 3,986 symbols, 2,671 observed dates from 2016-01-01 through 2026-10-13. Zero invalid keys, duplicate symbol/dates, invalid adjusted OHLCV rows or close/factor mismatches. Nulls in price partitions were confined to DELIV_PER, DELIV_QTY_ADJ and RET_1D. Do not round the 63,442 fractional QTY_ADJ values into asserted raw share counts.
+- 117,818 possible missing symbol sessions in 1,029 of 5,444 symbol/segment groups, measured against the observed union inside each group's span. Check official sessions, listing changes and suspensions before attributing gaps. 1,072 symbols end early. Delisting coverage and survivorship remain unverified.
+- 24,884 corporate actions, zero duplicate rows or invalid EX_DATE values. Ex-date is insufficient to reconstruct announcement and receipt timing. No audited availability field in the price partitions. Require as-known adjustment factors, historical identifiers, an independently matched exchange calendar and timestamped disclosures. Never join across segments. Exclude precomputed feature tables and future labels including FWD_RET and FWD_EXC at both 5 and 10 sessions.
+- **REAL_TRAINING_BLOCKED**. Neither ALLOW_REAL_MARKET_TRAINING nor REAL_DATASET_LICENSE_APPROVED was explicitly true. A reviewed normalized input with verified integer volume and point-in-time evidence is still required. The panel is not a drop-in training input. No model was promoted. All real metrics for 1D, 5D, 20D and 60D are **NOT MEASURED**.
+
+Earlier checkpoints below are historical.
+
 ## Internal validation from 3719ed5
 
 **REAL_TRAINING_BLOCKED** — Both protected approvals were absent. The private

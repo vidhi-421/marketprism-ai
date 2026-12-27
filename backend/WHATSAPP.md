@@ -1,5 +1,11 @@
 # Local WhatsApp sandbox
 
+## Sandbox readiness
+
+**PASS** for local workflow import. n8n 2.50.20 returned HTTP 200 on both /healthz and /healthz/readiness at 127.0.0.1:5678. The owner workspace contained all 12 imported workflows, zero active. Both definition validators passed. No schedules, credentials or messaging were enabled.
+
+**BLOCKED** for delivery. Retain mock transport pending the sandbox identity issue below, a verified recipient, explicit opt-in and separate approval for one message. Recheck the signed webhook against an approved reachable HTTPS URL before relying on receipts.
+
 ## Local verification from 3719ed5
 
 Mocked sender and PostgreSQL tests covered signed events, duplicate reservations,

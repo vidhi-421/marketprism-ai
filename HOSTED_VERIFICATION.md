@@ -1,5 +1,9 @@
 # Staging verification and release record
 
+## Current verification boundary
+
+**HOSTED_VERIFICATION_BLOCKED**. The staging guard declined access without a separately approved target. No external database was accessed. The disposable PostgreSQL rehearsal ran core migrations twice, generated DEMO observations, applied the optional schemas and restored four schemas to a second database. The restricted catalog checks and ordered content digests matched across 34 tables. This does not verify hosted authentication, storage recovery or staging privileges.
+
 ## Restricted session checks
 
 The staging verifier now checks the database session login as well as the
