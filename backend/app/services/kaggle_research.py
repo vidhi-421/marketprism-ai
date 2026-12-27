@@ -58,8 +58,11 @@ def published_late(value, day, cutoff):
     published = session(value)
     if published != day or cutoff is None:
         return published > day
-    if not all(":" in str(t) for t in (value, cutoff)):
+    if ":" not in str(cutoff):
         return False
+    if ":" not in str(value):
+        # Same-day disclosure at unknown time cannot precede an intraday cutoff.
+        return True
 
     def ist(t):
         stamp = pd.Timestamp(t)
@@ -143,6 +146,15 @@ def normalize(frame, slug, calendar, as_of, *, index=None) -> tuple[dict, dict]:
             proof = False
         # A supplied event cannot be used before its disclosure or effective date.
         for field in ("actionknownon", "actionavailableat", "actioneffectivedate"):
+            if (
+                field == "actioneffectivedate"
+                and field in record
+                and not pd.isna(record[field])
+                and ":" not in str(record[field])
+            ):
+                if session(record[field]) > day:
+                    raise ValueError("Future corporate action")
+                continue
             if (
                 field in record
                 and not pd.isna(record[field])

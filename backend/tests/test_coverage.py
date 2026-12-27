@@ -311,6 +311,37 @@ def check_desk(db, key, sessions):
         assert client.get(alert).json()["abstained"]
     notices = prefix + "disclosures?exchange=NSE&kind="
     assert client.get(notices + "news").json()["items"][0]["reference"] == "fixture"
+    path_news = f"/v1/desk/{key}/news"
+    with patch(
+        "app.api.desk.headlines.fetch", side_effect=AssertionError("No replay fetch")
+    ):
+
+        def replay(cutoff):
+            return client.get(
+                path_news,
+                params={"exchange": "NSE", "forecast_as_of": cutoff.isoformat()},
+            )
+
+        assert replay(now.replace(tzinfo=None)).status_code == 422
+        assert replay(now + timedelta(days=1)).status_code == 422
+        before_receipt = replay(now).json()
+        assert before_receipt["abstained"] and before_receipt["items"] == []
+        after = replay(datetime.now(UTC)).json()
+        assert (
+            after["explanatory_only"]
+            and after["items"][0]["headline"] == "Fixture headline"
+        )
+        assert after["provider_status"] == "archive_only"
+    with patch(
+        "app.api.desk.headlines.fetch",
+        return_value=(
+            [dict(headline="Fixture Headline!", published_at=now, received_at=now)],
+            "cached",
+        ),
+    ):
+        current = client.get(path_news, params={"exchange": "NSE"}).json()
+        assert current["duplicates_removed"] == 1 and len(current["items"]) == 1
+
     assert client.get(notices + "action").json()["reason"] == "stale_disclosure"
     assert (
         client.get(notices + "fundamentals").json()["items"][0]["net_margin_percent"]

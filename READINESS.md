@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 376 backend tests and 19 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 387 backend tests and 19 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -23,7 +23,33 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
-## Local integration review
+## News and real-data review from main 8309123
+
+**PASS on fixtures** — Authenticated `GET /v1/desk/{isin}/news` requires
+`exchange=NSE` or `exchange=BSE`. With an explicit timezone-aware
+`forecast_as_of`, the endpoint queries only the local disclosure archive and
+requires the listing, publication and receipt to be available by the cutoff.
+Future cutoffs fail. Missing eligible evidence returns an abstention.
+
+Without a cutoff, a verified listing can also supply the company name to
+[NewsAPI Everything](https://newsapi.org/docs/endpoints/everything) in
+development only. This requires explicit `NEWS_API_ENABLED=true` and a
+server-side `NEWS_API_KEY`. Confirm account terms and quota first. The key
+was detected in Windows user settings. Live access and entitlement were
+**NOT TESTED**. No key, user query or private profile is returned to clients.
+
+- The seven-day cutoff applies before normalized headline deduplication.
+  The existing lexicon score is explanatory only. External publishers carry
+  unverified source weight. They cannot influence probabilities or promotion.
+- The provider shares a five-minute in-memory cache and rolling limits of five
+  requests per minute and 80 per day per process. One transient retry counts
+  against both budgets. HTTP 429 starts a cooldown. Restarts clear counters.
+  Keep a single development process. No distributed quota enforcement is claimed.
+- **BLOCKED** — Both training approvals remain absent. The [Kaggle review](KAGGLE_INTEGRATION_REPORT.md)
+  distinguishes metadata checks from dataset-level verification. No historical
+  performance or incremental news benefit was measured.
+
+## Previous local integration review
 
 See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md). The score retains the
 original 16 checks. No credit was added for partial external verification.

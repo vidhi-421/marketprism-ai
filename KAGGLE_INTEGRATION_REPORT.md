@@ -1,5 +1,34 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Real-data gate review from main 8309123
+
+**REAL_TRAINING_BLOCKED** — Neither `ALLOW_REAL_MARKET_TRAINING=true`
+nor `REAL_DATASET_LICENSE_APPROVED=true` was present in the Windows process,
+user or machine environment. The job entry point returned the blocked state.
+Only anonymous metadata was requested. No market file was downloaded and no
+cloud kernel, real fit or promotion ran.
+
+| Evidence | Status |
+|---|---|
+| Listing identity, public visibility, reported license and current version | PASS for both entries listed below, checked again with the existing preflight |
+| Original publisher provenance and permission for intended use | PARTIAL. Source descriptions alone cannot grant rights |
+| Actual input SHA-256 and exchange calendar | BLOCKED pending an independently approved file digest and session list |
+| OHLCV, duplicate and gap checks, adjustments, disclosures and point-in-time fields | PASS on synthetic fixtures only. Real observations remain unchecked |
+| 1D, 5D, 20D, 60D benchmarks | NOT MEASURED across all model families |
+
+Same-day corporate disclosure and sector publication dates without a time
+cannot establish availability at an intraday feature cutoff. Date-only
+effective dates remain session-level facts. The holdout compares the naive
+frequency and persistence baselines, logistic regression, random forest,
+available boosted-tree packages and a validation-weighted diagnostic ensemble.
+Record missing model packages explicitly on an authorized run. Keep the
+ensemble's empirical interval separate from calibrated conformal results.
+
+NewsAPI is isolated from training, inference and model selection. No incremental
+predictive benefit was tested. A future experiment would require point-in-time
+archives with receipt times, matched purged splits and an independent holdout
+comparison with and without news.
+
 ## Public metadata review from main 16d38ee
 
 **PARTIAL** — An anonymous metadata-only request to each listing and the new

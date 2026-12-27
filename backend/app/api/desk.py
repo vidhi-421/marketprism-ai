@@ -7,10 +7,12 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg.rows import dict_row
 
 from app.adapters.exchanges import today
+from app.adapters.newsapi import headlines
 from app.api.routes import analysis
 from app.db.store import fingerprint
 from app.models.bar import Exchange
 from app.services import archive, coverage
+from app.services.fundamentals_intel import analyze_news_batch
 
 router = APIRouter(prefix="/v1/desk")
 
@@ -266,3 +268,91 @@ def disclosures(
     if rows and now - rows[0][1] > timedelta(days=150 if kind == "fundamentals" else 7):
         result.update(abstained=True, reason="stale_disclosure")
     return result
+
+
+@router.get("/{isin}/news")
+def news(
+    request: Request,
+    isin: str,
+    exchange: Exchange,
+    forecast_as_of: datetime | None = None,
+):
+    """Private explanatory context. Replays use only previously received records."""
+    coverage.require(request)
+    now = datetime.now(UTC)
+    if forecast_as_of is not None and (
+        forecast_as_of.utcoffset() is None or forecast_as_of > now
+    ):
+        raise HTTPException(422, "Expected a timezone-aware cutoff no later than now")
+    cutoff = (forecast_as_of or now).astimezone(UTC)
+    if cutoff.year < 1900:
+        raise HTTPException(422, "Invalid cutoff")
+    with coverage.connection() as db:
+        listing = db.execute(
+            """select symbol,name from marketprism_coverage.listings
+            where isin=%s and exchange=%s and source=%s and received<=%s""",
+            (isin.upper(), exchange, exchange + " security master", cutoff),
+        ).fetchone()
+        if not listing:
+            raise HTTPException(404, "No verified listing at cutoff")
+        symbol, name = listing
+        records = db.execute(
+            """select published,received,payload->>'headline'
+            from marketprism_coverage.disclosures where isin=%s and exchange=%s
+            and kind='news' and published between %s and %s and received<=%s
+            order by published desc,reference limit 50""",
+            (isin.upper(), exchange, cutoff - timedelta(days=7), cutoff, cutoff),
+        ).fetchall()
+    items = [
+        dict(
+            headline=title,
+            published_at=published,
+            received_at=received,
+            source=exchange + " issuer disclosures",
+            source_tier="exchange_filing",
+        )
+        for published, received, title in records
+        if isinstance(title, str)
+    ]
+    provider = "archive_only"
+    if (
+        forecast_as_of is None
+        and isinstance(name, str)
+        and 2 <= len(name) <= 120
+        and name.isprintable()
+        and '"' not in name
+    ):
+        extra, provider = headlines.fetch(name)
+        items.extend(extra)
+        cutoff = datetime.now(UTC)
+    result = analyze_news_batch(items, as_of=cutoff, symbol=symbol)
+    selected = result["items"]
+    selected.sort(key=lambda a: a["published_at"], reverse=True)
+    source = " + ".join(
+        filter(
+            None,
+            [
+                exchange + " issuer disclosures"
+                if any(a["source_tier"] == "exchange_filing" for a in selected)
+                else "",
+                "NewsAPI"
+                if any(a["source_tier"] == "unverified" for a in selected)
+                else "",
+            ],
+        )
+    )
+    result.pop("disclaimer")
+    return coverage.response(
+        request,
+        "HISTORICAL" if selected else "UNAVAILABLE",
+        source or "No eligible news",
+        selected[0]["published_at"] if selected else None,
+        max((i["received_at"] for i in selected), default=None),
+        abstained=not selected,
+        reason=None if selected else "no_eligible_news",
+        exchange=exchange,
+        isin=isin.upper(),
+        forecast_as_of=cutoff,
+        provider_status=provider,
+        **result,
+    )

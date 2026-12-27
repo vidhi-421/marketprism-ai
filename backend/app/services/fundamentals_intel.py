@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from math import sqrt
 from statistics import fmean, stdev
 
@@ -230,7 +230,7 @@ def event_study_car(
 
 
 def _norm_title(text: str) -> str:
-    cleaned = re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+    cleaned = re.sub(r"[\W_]+", " ", (text or "").casefold()).strip()
     return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
 
 
@@ -244,7 +244,10 @@ def analyze_news_batch(
     """Deduplicate, credibility-weight, point-in-time filter, and lexicon-score news."""
     if as_of.utcoffset() is None:
         raise ValueError("Timezone-aware as_of timestamp required")
+    as_of = as_of.astimezone(UTC)
     seen_hashes: set[str] = set()
+    stale_blocked = 0
+    late_receipts = 0
     kept = []
     duplicates = 0
     future_blocked = 0
@@ -254,10 +257,24 @@ def analyze_news_batch(
         pub = raw.get("published_at")
         if not isinstance(pub, datetime) or pub.utcoffset() is None:
             continue
+        pub = pub.astimezone(UTC)
         if pub > as_of:
             future_blocked += 1
             continue
+        if as_of - pub > timedelta(days=7):
+            stale_blocked += 1
+            continue
+        received = raw.get("received_at", pub)
+        if (
+            not isinstance(received, datetime)
+            or received.utcoffset() is None
+            or not pub <= received <= as_of
+        ):
+            late_receipts += 1
+            continue
         title = (raw.get("headline") or "").strip()
+        if not any(c.isalnum() for c in title) or title.casefold() == "[removed]":
+            continue
         h = _norm_title(title)
         if h in seen_hashes:
             duplicates += 1
@@ -286,6 +303,7 @@ def analyze_news_batch(
                 sentiment_method="lexicon_baseline",
                 relevance=min(1.0, rel),
                 published_at=pub.isoformat(),
+                received_at=received.isoformat() if "received_at" in raw else None,
                 age_days=round(age_days, 2),
                 stale=age_days > 7.0,
             )
@@ -301,6 +319,9 @@ def analyze_news_batch(
         items=kept,
         duplicates_removed=duplicates,
         future_items_blocked=future_blocked,
+        stale_items_blocked=stale_blocked,
+        invalid_receipts_blocked=late_receipts,
+        explanatory_only=True,
         weighted_sentiment=weighted,
         disclaimer="Deterministic lexicon baseline (not FinBERT). Verify primary filings directly.",
     )
@@ -341,6 +362,7 @@ def fuse_point_in_time_features(
         macro=m_rec.get("values") if m_rec else None,
         macro_known_at=m_rec["known_at"].isoformat() if m_rec else None,
         sentiment=s_res["weighted_sentiment"],
+        sentiment_explanatory_only=True,
         news_count=len(s_res["items"]),
         future_news_blocked=s_res["future_items_blocked"],
     )

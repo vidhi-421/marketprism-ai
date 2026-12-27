@@ -361,3 +361,15 @@ def test_preflight_before_upload(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="listing drift"):
         job.submit(settings(), "tester", tmp_path, api=object())
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "field", ["action_known_on", "action_available_at", "sector_available_at"]
+)
+def test_unknown_publication_time_cannot_precede_intraday_cutoff(field):
+    df = data(1).assign(available_at="2020-01-01T16:00:00+05:30")
+    df[field] = "2020-01-01"
+    with pytest.raises(ValueError, match="Future"):
+        audit(df)
+    df[field] = "2020-01-01T10:30:00Z"
+    assert audit(df)[1]["status"] == "PASS"
