@@ -1,5 +1,16 @@
 # Local WhatsApp sandbox
 
+## Verification status
+
+Read-only provider checks confirmed the configured number matches a Kapso
+sandbox and exactly one inactive v2 webhook covers the five requested events.
+The signing secret matched in memory. No active tunnel or external send was
+used in this review. The Meta-compatible phone details endpoint reports LIVE.
+The sender therefore refuses delivery. Preserve this check until Kapso
+confirms the correct sandbox-only sending contract. A new approved HTTPS
+destination, verified private recipient and separate send approval are required.
+Do not reuse an expired tunnel URL.
+
 The default transport is mock. No scheduler or n8n workflow invokes the sandbox.
 The tests intercept HTTP and use synthetic profiles. They establish no external
 delivery. Actual [sandbox messages can consume credits](https://docs.kapso.ai/docs/whatsapp/meta-message-billing#sandbox-service-messages).

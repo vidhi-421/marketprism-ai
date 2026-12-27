@@ -195,6 +195,8 @@ def benchmark_failures(split, key):
         if loss >= other_loss or accuracy <= other_accuracy:
             reasons.append("baseline_not_beaten")
             break
+    if any(isinstance(current[k], bool) for k in ("coverage", "ece", "width")):
+        raise ValueError("Invalid score")
     if not 0.8 <= current["coverage"] <= 1:
         reasons.append("poor_interval_coverage")
     if not 0 <= current["ece"] <= 0.10:
@@ -208,7 +210,12 @@ def fold_stable(fold):
     """Require improving Brier vs both naive forecasts in every refit."""
     loss, _ = _quality(fold)
     return (
-        all(0 <= loss < fold["baseline_brier"][k] <= 1 for k in BASE)
+        not isinstance(fold["coverage"], bool)
+        and all(
+            not isinstance(fold["baseline_brier"][k], bool)
+            and 0 <= loss < fold["baseline_brier"][k] <= 1
+            for k in BASE
+        )
         and 0.8 <= fold["coverage"] <= 1
     )
 

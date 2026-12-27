@@ -183,6 +183,47 @@ run_cloud({cfg!r},Path('/kaggle/working'))
 """
 
 
+def check_listing(cfg):
+    """Anonymous metadata only. Never fetch a data file or follow a redirect."""
+    from http.client import HTTPSConnection
+
+    slug = cfg["slug"]
+    if slug not in DATASETS:
+        raise ValueError("Unknown listing")
+    client = HTTPSConnection("www.kaggle.com", timeout=10)
+    try:
+        client.request(
+            "GET",
+            "/api/v1/datasets/view/" + slug,
+            headers={"Accept": "application/json"},
+        )
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError("Listing unavailable")
+        data = response.read(2_000_001)
+        if len(data) > 2_000_000:
+            raise ValueError("Oversized metadata")
+        listing = json.loads(data)
+    finally:
+        client.close()
+    validate_listing(cfg, listing)
+
+
+def validate_listing(cfg, listing):
+    allowed = {DATASETS[cfg["slug"]]}
+    if "CC BY-NC 4.0" in allowed:
+        allowed.add("Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)")
+    if (
+        not isinstance(listing, dict)
+        or listing.get("ref") != cfg["slug"]
+        or listing.get("isPrivate") is not False
+        or type(listing.get("currentVersionNumber")) is not int
+        or listing["currentVersionNumber"] != cfg["version"]
+        or listing.get("licenseName") not in allowed
+    ):
+        raise ValueError("Kaggle listing identity, version or license changed")
+
+
 def submit(config, owner, output, api=None):
     cfg = spec(config)
     text = bundle(cfg)
@@ -192,6 +233,7 @@ def submit(config, owner, output, api=None):
     client = api or cloud._lazy_api()
     state = cloud.load_checkpoint(checkpoint)
     if not state or state.get("job") != job:
+        check_listing(cfg)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)
             metadata = cloud.build_kernel_metadata(

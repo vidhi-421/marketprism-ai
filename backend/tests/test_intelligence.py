@@ -238,7 +238,9 @@ def test_quant_db(monkeypatch, tmp_path):
         db.execute("set local role marketprism_worker")
         (tmp_path / (sha + ".model")).write_bytes(file.read_bytes())
         day = records[-2][0]
-        report = passing_report()
+        report = passing_report() | dict(
+            interval90=[-0.02, 0.08], confidence=0.7, downside=0.02
+        )
         db.execute(
             "insert into marketprism_quant.registry(series,origin,horizon,version,dataset,report,artifact_sha) values(%s,%s,1,%s,%s,%s,%s)",
             (SERIES, day, VERSION, digest(records[:-1]), Jsonb(report), sha),
@@ -333,6 +335,12 @@ def test_release_policy():
 @pytest.mark.parametrize(
     "mutation",
     [
+        lambda r: r.update(probability_up=True),
+        lambda r: r["holdout"]["frequency"].update(n=2),
+        lambda r: r["holdout"]["forest"].update(coverage=True),
+        lambda r: r["walk_forward"][0].update(train_end=320.5),
+        lambda r: r["walk_forward"][0].update(coverage=True),
+        lambda r: r["walk_forward"][0]["baseline_brier"].update(frequency=True),
         lambda r: r.pop("walk_forward"),
         lambda r: r.update(independent_origins=29),
         lambda r: r["split_bounds"].update(residual=[299, 388]),
@@ -552,3 +560,30 @@ def test_forecast_sanitizes_incomplete_archive(forecast_client):
     result = request_forecast(forecast_client, row)
     assert result["reason"] == "snapshot_unavailable"
     assert "probability_up" not in result
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {},
+        dict(interval90=[0.04, 0.05]),
+        dict(confidence=0.9),
+        dict(downside=0.3),
+        dict(interval90=[-0.02, float("inf")]),
+    ],
+)
+def test_no_release_of_inconsistent_snapshot(tmp_path, bad):
+    from unittest.mock import MagicMock
+
+    model = b"fixture"
+    sha = hashlib.sha256(model).hexdigest()
+    (tmp_path / (sha + ".model")).write_bytes(model)
+    report = passing_report()
+    if bad:
+        report.update(interval90=[-0.02, 0.08], confidence=0.7, downside=0.02)
+        report.update(bad)
+    db = MagicMock()
+    db.execute.return_value.fetchall.return_value = []
+    db.execute.return_value.fetchone.return_value = (report, sha)
+    assert not release(db, SERIES, 1, tmp_path, DAY)
+    assert db.execute.call_count == 2

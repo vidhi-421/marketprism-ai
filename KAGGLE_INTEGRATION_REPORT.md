@@ -1,6 +1,27 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
-## Gated benchmark review from main 25f7d47
+## Public metadata review from main 16d38ee
+
+**PARTIAL** — An anonymous metadata-only request to each listing and the new
+pre-submission validation both succeeded. No file, sample or kernel output was fetched.
+
+| Listing | Current version observed | Publisher license label | Provenance evidence |
+|---|---:|---|---|
+| [Equity panel](https://www.kaggle.com/datasets/timontunes/nse-india-adjusted-equity-panel) | 3 | CC BY-NC 4.0 | Description mentions bhavcopy, adjustments, splits and dividends and references other Kaggle sources. Upstream lineage remains unverified. |
+| [Index series](https://www.kaggle.com/datasets/sudalairajkumar/nifty-indices-dataset) | 7 | CC BY-SA 4.0 | Description references NSE. Index observations cannot establish individual equity performance. |
+
+The publisher label alone does not establish authorization for the intended
+use. Verify upstream rights, including noncommercial or share-alike conditions,
+and retain a dated approval record separately. Do not infer the actual
+file digest, price adjustments, completeness or publication times from metadata.
+
+After both approvals, a new submission checks the public listing identity,
+visibility, license and version before upload. A mismatch, redirect or
+unavailable listing stops submission. The isolated kernel still checks the
+exact file digest and validates the supplied session calendar. Fixture tests
+exercise drift and missing approvals. No real benchmark or promotion ran.
+
+## Previous gated benchmark review from main 25f7d47
 
 **REAL_TRAINING_BLOCKED.** Neither `ALLOW_REAL_MARKET_TRAINING=true` nor `REAL_DATASET_LICENSE_APPROVED=true` was present. No license, pinned version, calendar or real file digest was verified during this run. This review used local
 synthetic fixtures only, with no cloud job, dataset download or promotion.

@@ -1,7 +1,7 @@
 """Explicit research releases. Never restore stale probabilities after rollback."""
 
 from hashlib import sha256
-from math import isfinite
+from math import isclose, isfinite
 
 from app.services.quant import (
     HORIZONS,
@@ -24,6 +24,10 @@ def eligible(report, incumbent):
             or key not in ("logistic", "forest", "lightgbm", "xgboost")
             or report["abstained"] is not False
             or report["reasons"] != []
+            or any(
+                type(report[k]) not in (int, float)
+                for k in ("drift_z", "probability_up", "expected_return")
+            )
             or not 0 <= report["drift_z"] <= 3
             or report["evidence"] != "HISTORICAL_ONLY"
             or not 0 <= report["probability_up"] <= 1
@@ -49,6 +53,12 @@ def eligible(report, incumbent):
         for name in ("validation", "holdout"):
             split = report[name]
             a, b = bounds["test" if name == "holdout" else name]
+            if any(
+                type(m["n"]) is not int or m["n"] != b - a + 1
+                for m in split.values()
+                if "n" in m
+            ):
+                return False
             if split[key]["n"] != b - a + 1 or benchmark_failures(split, key):
                 return False
             if incumbent and incumbent != key:
@@ -60,7 +70,19 @@ def eligible(report, incumbent):
             return False
         for fold in report["walk_forward"]:
             if (
-                fold.get("abstained")
+                any(
+                    type(fold[k]) is not int
+                    for k in (
+                        "train_end",
+                        "probability_start",
+                        "probability_end",
+                        "cal_start",
+                        "cal_end",
+                        "test_start",
+                        "n",
+                    )
+                )
+                or fold.get("abstained")
                 or fold["test_start"] != start
                 or fold["n"] <= 0
                 or fold["train_end"] < 119
@@ -76,6 +98,25 @@ def eligible(report, incumbent):
         return start == end + 1
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return False
+
+
+def coherent_forecast(report):
+    """Validate the same signed return bounds at promotion and inference."""
+    lo, hi = report["interval90"]
+    p = report["probability_up"]
+    expected = report["expected_return"]
+    downside = report["downside"]
+    confidence = report["confidence"]
+    return (
+        all(
+            type(v) in (float, int) and isfinite(v)
+            for v in (lo, hi, p, expected, downside, confidence)
+        )
+        and -1 <= lo <= expected <= hi
+        and lo < hi
+        and isclose(downside, max(0, -lo))
+        and isclose(confidence, max(p, 1 - p))
+    )
 
 
 def release(db, series, h, root, origin, rollback=False):
@@ -114,6 +155,11 @@ def release(db, series, h, root, origin, rollback=False):
             or current[0].get("horizon") != h
             or not eligible(current[0], incumbent)
         ):
+            return False
+        try:
+            if not coherent_forecast(current[0]):
+                return False
+        except (KeyError, ValueError, TypeError, OverflowError):
             return False
         checksum = current[1]
         if (

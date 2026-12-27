@@ -283,6 +283,7 @@ def test_reject_mismatched_calendar_on_download(monkeypatch, tmp_path):
             ),
         )
 
+    monkeypatch.setattr(job, "check_listing", lambda cfg: None)
     monkeypatch.setattr(cloud, "retrieve_artifacts", retrieve)
     with pytest.raises(ValueError, match="Unexpected benchmark"):
         job.submit(cfg, "tester", tmp_path, api=fake)
@@ -324,3 +325,39 @@ def test_same_session_disclosure_after_feature_cutoff(field):
         audit(df)
     df[field] = "2020-01-01T10:30:00Z"
     assert audit(df)[0]["TEST"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        dict(isPrivate=True),
+        dict(ref="other"),
+        dict(currentVersionNumber=True),
+        dict(currentVersionNumber=2),
+        dict(licenseName="unknown"),
+    ],
+)
+def test_listing_drift(bad):
+    cfg = settings()
+    original = dict(
+        ref=slug, isPrivate=False, currentVersionNumber=1, licenseName=DATASETS[slug]
+    )
+    job.validate_listing(cfg, original)
+    with pytest.raises(ValueError, match="listing"):
+        job.validate_listing(cfg, original | bad)
+
+
+def test_preflight_before_upload(monkeypatch, tmp_path):
+    def changed(cfg):
+        raise ValueError("listing drift")
+
+    monkeypatch.setattr(job, "check_listing", changed)
+    for flag in FLAGS:
+        monkeypatch.delenv(flag, raising=False)
+    with pytest.raises(PermissionError):
+        job.submit(settings(), "tester", tmp_path, api=object())
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    with pytest.raises(ValueError, match="listing drift"):
+        job.submit(settings(), "tester", tmp_path, api=object())
+    assert not list(tmp_path.iterdir())

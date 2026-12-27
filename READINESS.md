@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 354 backend tests and 19 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 376 backend tests and 19 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -22,6 +22,40 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Version, checksum, rights and calendar still require review. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
+
+## Local integration review
+
+See [Antigravity handoff](ANTIGRAVITY_HANDOFF.md). The score retains the
+original 16 checks. No credit was added for partial external verification.
+
+- **PASS** — A fresh disposable PostgreSQL cluster applied the core migrations
+  twice, installed the extensions, ran a DEMO cycle and restored all four
+  schemas into a separate empty database. All 34 table counts matched,
+  including 134 replay bars. Both copies passed the restricted read-only
+  catalog verifier. The final local pg_restore invocation took 2.23 seconds.
+  This is a small fixture rehearsal, with no hosted recovery guarantee.
+  The seeded ledger exercise in the matrix above is a separate earlier run.
+- **PASS** — Edge loaded the production build against FastAPI on loopback
+  with no mocked API responses. The test used an ephemeral private identity
+  and synthetic exchange-shaped data in the restored copy. Candles, analysis,
+  quantitative analytics, all four forecast horizons and a hypothetical
+  readiness assessment succeeded after sign-in. No post-login HTTP errors
+  occurred. The no-promotion path returned abstention on every horizon.
+- **PASS** — The final run of 20 sequential authenticated no-promotion
+  requests across four horizons measured 95.9 ms median and 108.9 ms
+  nearest-rank p95. These are local latency observations only. Concurrent
+  load, hosted performance and successful model inference remain unmeasured.
+- **PASS** — Registry review rejects malformed fold boundaries, boolean
+  scores, inconsistent sample sizes and invalid forecast intervals. The
+  API and promotion checks share forecast consistency validation.
+- **PARTIAL** — Public Kaggle versions and declared license labels matched
+  the new preflight. Source rights, file hashes and real sample quality
+  remain unverified. Both approvals are absent. No measured real accuracy,
+  calibration, coverage or abstention rate exists.
+- **BLOCKED** — The Kapso platform confirms sandbox identity and a matching
+  inactive v2 registration. The Meta sender check still reports LIVE.
+  No private recipient was configured or message sent. The hosted verifier
+  returned HOSTED_VERIFICATION_BLOCKED before opening any remote connection.
 
 For the exact commit's Docker, migration and CI outcomes see [GitHub Actions](https://github.com/vidhi-421/marketprism-ai/actions). See [deployment](DEPLOYMENT.md), [security](SECURITY.md), [model evaluation](backend/ADVANCED.md) and [research approvals](DATASET_ACQUISITION_CHECKLIST.md) for release steps.
 

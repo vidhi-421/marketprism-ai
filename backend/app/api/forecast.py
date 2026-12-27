@@ -2,7 +2,7 @@
 
 import re
 from datetime import date, timedelta
-from math import isclose, isfinite
+from math import isfinite
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,7 +14,7 @@ from app.models.bar import Exchange
 from app.services.coverage import require
 from app.services.forecast_view import build_forecast_card
 from app.services.quant import VERSION
-from app.services.releases import eligible
+from app.services.releases import coherent_forecast, eligible
 
 router = APIRouter(prefix="/v1")
 
@@ -113,18 +113,8 @@ def render(query: ForecastRequest, row, as_of: date):
         return withheld(query, "invalid_expiry")
     if report.get("horizon") != int(query.horizon[:-1]) or not eligible(report, None):
         return withheld(query, "release_evidence_failed", status, origin)
-    lo, hi = report["interval90"]
     price = float(close)
-    p = report["probability_up"]
-    if (
-        not isfinite(price)
-        or price <= 0
-        or not -1 <= lo <= report["expected_return"] <= hi
-        or not isfinite(hi)
-        or lo >= hi
-        or not isclose(report["downside"], max(0, -lo))
-        or not isclose(report["confidence"], max(p, 1 - p))
-    ):
+    if not isfinite(price) or price <= 0 or not coherent_forecast(report):
         return withheld(query, "inconsistent_forecast")
     card = build_forecast_card(
         isin=identity(isin),
