@@ -490,3 +490,38 @@ def test_sector_and_filing(ask):
         assert "5.00%" in ask("Sector trend")["answer"]
         assert "12%" in ask("Financial ratios")["answer"]
         assert ask("Financial ratios", as_of=str(day))["reason"] == "no_replay_filing"
+
+
+def test_private_cohort_is_never_a_forecast(ask):
+    row = dict(
+        abstained=True,
+        reasons=["research_only"],
+        holdout={
+            "validation_selected": dict(
+                n=55, accuracy=0.60, balanced_accuracy=0.50, coverage=0.84
+            )
+        },
+    )
+    result = dict(
+        horizons={"5D": row},
+        slug="fixture",
+        promoted=False,
+        data_status="RESEARCH_ONLY",
+        source_timestamp=str(day),
+        received_timestamp=now.isoformat(),
+        model_version="fixture",
+    )
+    with (
+        patch.object(desk_chat.intelligence, "kaggle_status", return_value=result),
+        patch.object(desk_chat.forecast, "forecast") as forecast,
+    ):
+        data = ask("benchmark 5D")
+        assert data["data_status"] == "RESEARCH_ONLY" and "50.00%" in data["answer"]
+        assert (
+            data["symbols"] == []
+            and data["confidence"] is None
+            and not data.get("notification_preview")
+        )
+        assert ask("benchmark 1D")["reason"] == "no_verified_benchmark"
+        assert ask("Kaggle benchmark", as_of=str(day))["abstained"]
+        forecast.assert_not_called()

@@ -157,7 +157,7 @@ def screen(frame, actions, sessions, minimum):
     }
 
 
-def main(root, minimum):
+def pinned_files(root):
     files = {p.name: p for p in root.rglob("*") if p.is_file()}
     manifest = ""
     for name, path in sorted(files.items()):
@@ -167,6 +167,11 @@ def main(root, minimum):
             )
     if hashlib.sha256(manifest.encode()).hexdigest() != PIN:
         raise ValueError("Input changed")
+    return files
+
+
+def main(root, minimum):
+    files = pinned_files(root)
     prices = pd.concat(
         [
             pd.read_parquet(files[f"prices_{year}.parquet"])

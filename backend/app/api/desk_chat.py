@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.adapters import demo
 from app.adapters.exchanges import IST
-from app.api import desk, forecast, routes
+from app.api import desk, forecast, intelligence, routes
 from app.api.analyzer import pulse as desk_pulse
 from app.db.store import connection
 from app.models.bar import Exchange
@@ -39,6 +39,7 @@ Intent = Literal[
     "fundamentals",
     "document",
     "sector",
+    "benchmark",
 ]
 
 
@@ -57,6 +58,17 @@ class Context(BaseModel, extra="forbid"):
 
 def parse(q, ctx):
     s = q.lower().strip(" ?!.")
+    benchmark = re.fullmatch(
+        r"(?:kaggle benchmark|benchmark|model accuracy|accuracy kitni hai)(?: (1|5|20|60)d)?",
+        s,
+    )
+    if benchmark:
+        return (
+            "benchmark",
+            "",
+            "NSE",
+            (benchmark[1] + "D" if benchmark[1] else ctx.horizon),
+        )
     match = re.fullmatch(
         r"(?:compare )?([a-z0-9&.-]+) (?:vs|versus|and) ([a-z0-9&.-]+)", s
     )
@@ -207,6 +219,36 @@ def resolve(
             received_timestamp=parsed(row.get("received_timestamp")),
         )
 
+    if intent == "benchmark":
+        if as_of or not getattr(request.state, "uid", None):
+            return "private_current_benchmark_required"
+        report: dict = intelligence.kaggle_status(request)
+        item = report.get("horizons", {}).get(h, {})
+        metrics = item.get("holdout", {}).get("validation_selected")
+        if (
+            not metrics
+            or report["data_status"] != "RESEARCH_ONLY"
+            or report["promoted"] is not False
+            or not item["abstained"]
+        ):
+            return "no_verified_benchmark"
+        out.update(
+            data_status="RESEARCH_ONLY",
+            source="Kaggle · " + report["slug"],
+            source_timestamp=date.fromisoformat(report["source_timestamp"]),
+            received_timestamp=parsed(report["received_timestamp"]),
+            model_version=report["model_version"],
+            symbols=[],
+            evidence={"selected_holdout": metrics, "release_blockers": item["reasons"]},
+        )
+        out["answer"] = (
+            text(
+                "Historical cohort only. No stock forecast released.",
+                "Sirf purane group ka test. Koi stock forecast release nahi hua.",
+            )
+            + f" {h} · n={metrics['n']} · accuracy {metrics['accuracy']:.2%} · balanced accuracy {metrics['balanced_accuracy']:.2%} · interval coverage {metrics['coverage']:.2%}."
+        )
+        return None
     if intent == "receipt":
         if as_of or not getattr(request.state, "uid", None):
             return "receipt_unavailable"

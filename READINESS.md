@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**13 of 16 checklist checks passed (81.25%).** Local regression after bdb6093 passed 433 backend tests with disposable PostgreSQL, 24 frontend tests, production build, browser checks at 375/768/1440 px, both n8n suites, Ruff and changed application type checks. No deselections. Hosted staging and production acceptance remain open. Prior restore evidence below is from the earlier rehearsal.
+**13 of 16 checks passed, one partial, one blocked and one not tested.** After cb21fa6 the final local regression passed 442 backend tests including isolated PostgreSQL and 25 frontend tests. The production build, three intercepted browser widths, 12 inactive workflow checks, Ruff and application type checks passed. Recovery evidence below comes from the prior rehearsal.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -19,7 +19,7 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Notification safety | PASS | Mock caps, opt-out, category and watchlist scope, bounded transient retries, invalid receipt rejection, redacted preview logs and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Requested browser states with intercepted data | PASS | Loading, empty, error recovery, DEMO, stale, pending and research evidence, abstention reasons, model version and timestamps. All four horizons at 375, 768 and 1440 pixels. Hosted acceptance remains separate. |
-| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals verified in a refreshed process. Listing v3 and observed hashes recorded. 815 sessions reconciled in the screened window. Independent manifest, listing history, raw quantities, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
+| Real benchmark | PARTIAL | [Private cloud study](KAGGLE_INTEGRATION_REPORT.md) completed 16 lagged raw-close experiments across four horizons. The authenticated research API and chat returned matching measured holdouts. No model passed. Full point-in-time OHLCV and serving remain blocked. |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target. Render and Vercel acceptance pending. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
@@ -40,7 +40,7 @@ This is a breakdown of the existing gates, not additional percentage points.
 | [Chat](backend/CHATBOT.md) and frontend | PASS | Four forecast horizons, explicit symbol and venue, English and Hinglish, follow-ups, unavailable and stale evidence, retry and responsive state checks at 375, 768 and 1440 px. Controlled grammar. No arbitrary model prose. |
 | Historical instruments, closes, candles and index snapshots | PASS | Private read paths and timestamp checks on fixtures. A single index close is insufficient for trend. |
 | Risk and ML software | PASS | Synthetic purged comparisons, calibration, conformal diagnostics, fractional loss tail and abstention tests. No production inference claim. |
-| Kaggle research training | BLOCKED | Resolve the [inspection findings](KAGGLE_INTEGRATION_REPORT.md) with authoritative calendars, listing and corporate action history, availability timestamps and independent hashes. Provide an independently verified normalized file and calendar within the approved research scope. Both protected flags passed in a refreshed backend process. Commercial use needs separate rights. |
+| Kaggle research training | PARTIAL | Both flags verified. Only the private retrospective study is complete. Require independent upstream and availability evidence, listing and action histories, raw traded volume, applicable rights and passing reliability tests before serving forecasts. |
 | Option-chain snapshot | BLOCKED | Provide an authorized paired snapshot, source units and independent digest. No broker request is made. |
 | Licensed market and index inputs | BLOCKED | Supply authorized source files and rights for the intended audience. See [data requirements](DATA_SOURCES.md). |
 | Explanation and news adapters | PASS | Intercepted calls, cutoff checks, no sentiment-driven forecast. [Adaption](backend/ADAPTION.md) is optional. |

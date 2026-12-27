@@ -43,7 +43,13 @@ export function researchSummary(report, horizon) {
     return [report.training, "No verified benchmark available."].filter(Boolean).join(" · ");
   if (report?.data_status !== "RESEARCH_ONLY") return "Benchmark unavailable.";
   const item = report.horizons?.[horizon];
-  return [report.slug, report.security, report.model_version, report.source_timestamp,
+  const cohort = item?.holdout?.validation_selected;
+  const screen = cohort && report.promoted === false && report.data_status === "RESEARCH_ONLY"
+    ? ["Private retrospective study only", "Balanced accuracy " + pct(cohort.balanced_accuracy),
+       "Calibration error " + pct(cohort.ece), "Interval width " + pct(cohort.width),
+       "Confidence screen withheld " + pct(cohort.screen_abstention), "No released forecast"]
+    : [];
+  return [report.slug, report.security, report.model_version, report.source_timestamp, ...screen,
     report.status, horizon, item?.selected,
     item?.abstained === false ? "Historical evaluation only" : "INSUFFICIENT_EVIDENCE",
     item?.reasons?.join(", ") || report.reason,

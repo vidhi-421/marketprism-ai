@@ -82,3 +82,9 @@ Preserve raw bytes and [X-Webhook-Signature](https://docs.kapso.ai/docs/platform
 Invalid signatures are rejected. Signed STOP messages revoke the matched
 verified user's consent. Check revocation and duplicate receipt handling before
 considering any further use. Production delivery is unsupported.
+
+## Local event rehearsal
+
+Authenticated POST /v1/notifications/preview accepts kind (morning_summary, evening_summary, weekly_report, price, risk, change) and exchange. Stock events require an existing watchlist ISIN in isin. Price requires a positive level. Risk and change support horizon. Weekly reports compare the newest eligible archive observation with the most recent observation at least seven days earlier. Both daily reports describe completed sessions. Crossing, high-risk and changed-release messages require matching backend evidence.
+
+The local route checks the saved verified recipient, consent, categories, quiet hours and cap. It returns a user-scoped idempotency key and localized preview only. No phone numbers leave the backend. Repeating a preview does not reserve a send or change the quota. Existing sandbox delivery reservations, signed receipts and retry paths remain separate and inactive. Never wire a preview directly to a sender.

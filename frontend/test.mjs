@@ -389,3 +389,12 @@ test("static hosting uses the built desk and private same-origin API", async () 
     assert.match(config.headers[0].headers[0].value, /no-store/);
   }
 });
+
+test("private cohort metrics stay separate from release status", () => {
+  const result = researchSummary({data_status:"RESEARCH_ONLY", promoted:false, horizons:{
+    "5D":{abstained:true,holdout:{validation_selected:{balanced_accuracy:0.5,ece:0.04,width:0.08,screen_abstention:1}}}
+  }}, "5D");
+  assert.match(result, /Balanced accuracy 50/);
+  assert.match(result, /No released forecast/);
+  assert.match(result, /INSUFFICIENT_EVIDENCE/);
+});

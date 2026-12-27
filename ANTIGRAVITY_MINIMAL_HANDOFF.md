@@ -5,3 +5,5 @@
 3. Report both PASS lines or the exact stage and sanitized error. A stale market or denied entitlement is a blocker. Do not bypass it.
 
 No jobs are enabled and nothing is persisted. Backfill and prediction release remain separate because an analytics token cannot certify calendar, adjustments, rights or model quality.
+
+The optional backend intelligence quality/train flag `--verify-provider` is outside Antigravity's connectivity task. It requires separate backfill authorization, UPSTOX_BACKFILL_ENABLED=true and UPSTOX_LICENSE_REFERENCE. It cross-checks completed candles against the dated archive and rejects missing sessions or mismatched OHLCV before training. It never labels provider records as exchange files or replaces adjustment evidence.

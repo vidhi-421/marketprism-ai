@@ -136,6 +136,27 @@ def movements(records, day, prior):
     ), moves
 
 
+def period_moves(db, exchange, latest, prior, now, today):
+    records = db.execute(
+        """select l.isin,l.symbol,a.prices,b.prices
+      from marketprism_coverage.listings l
+      left join marketprism_coverage.daily a on a.exchange=l.exchange and a.isin=l.isin and a.day=%s and a.received<=%s and a.symbol=l.symbol
+      left join marketprism_coverage.daily b on b.exchange=l.exchange and b.isin=l.isin and b.day=%s and b.received<=%s and b.symbol=l.symbol
+      where l.exchange=%s and l.source=%s and l.as_of<=%s and l.received<=%s""",
+        (
+            latest,
+            now,
+            prior,
+            now,
+            exchange,
+            exchange + " security master",
+            today,
+            now,
+        ),
+    ).fetchall()
+    return movements(records, latest, prior)
+
+
 @router.get("/{isin}/pulse")
 def pulse(request: Request, isin: str, exchange: Exchange):
     coverage.require(request)
@@ -164,24 +185,7 @@ def pulse(request: Request, isin: str, exchange: Exchange):
                 reason="no_recent_session_pair",
             )
         latest, prior = days
-        records = db.execute(
-            """select l.isin,l.symbol,a.prices,b.prices
-          from marketprism_coverage.listings l
-          left join marketprism_coverage.daily a on a.exchange=l.exchange and a.isin=l.isin and a.day=%s and a.received<=%s and a.symbol=l.symbol
-          left join marketprism_coverage.daily b on b.exchange=l.exchange and b.isin=l.isin and b.day=%s and b.received<=%s and b.symbol=l.symbol
-          where l.exchange=%s and l.source=%s and l.as_of<=%s and l.received<=%s""",
-            (
-                latest,
-                now,
-                prior,
-                now,
-                exchange,
-                exchange + " security master",
-                today,
-                now,
-            ),
-        ).fetchall()
-        summary, moves = movements(records, latest, prior)
+        summary, moves = period_moves(db, exchange, latest, prior, now, today)
         selected = next((m for m in moves if m["isin"] == isin.upper()), None)
         sectors = dict(
             db.execute(

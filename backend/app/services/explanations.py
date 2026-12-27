@@ -10,6 +10,16 @@ from app.adapters.explanations import NOTICE, choose
 
 # Wording is paired so toggling language never changes the selected meaning.
 COPY = {
+    "benchmark": (
+        (
+            "This measures predictions on withheld historical observations, without a release.",
+            "Yeh alag rakhe gaye purane observations ka test hai. Release nahi hua.",
+        ),
+        (
+            "Balanced accuracy weighs both directions equally. Coverage measures how often intervals contained outcomes.",
+            "Balanced accuracy dono disha ko barabar weight deti hai. Coverage batata hai ki kitne outcomes range mein the.",
+        ),
+    ),
     "forecast": (
         (
             "The range describes uncertainty. The estimate is conditional on past patterns.",
@@ -99,6 +109,7 @@ COPY = {
     ),
 }
 STATUSES = {
+    "RESEARCH_ONLY",
     "HISTORICAL",
     "DELAYED",
     "LIVE",

@@ -220,10 +220,43 @@ def record_outcomes(db, series, records, bars):
         )
 
 
-def run(db, series, root, evaluate_only=False):
+def confirm_archive(series, records):
+    """Match provider candles against verified archive inputs without relabelling them."""
+    from app.adapters.exchanges import IST
+    from app.adapters.upstox_backfill import UpstoxBackfillAdapter
+
+    venue, isin = series.split(":")
+    end = today() - timedelta(days=1)
+    start = end - timedelta(days=13)
+    archive = {d: p for d, p, _ in records if start <= d <= end}
+    if not archive or records[-1][0] > end or (end - max(archive)).days > 3:
+        raise ValueError("No fresh completed observations")
+    adapter = UpstoxBackfillAdapter(
+        license_reference=os.getenv("UPSTOX_LICENSE_REFERENCE", "")
+    )
+    try:
+        result = adapter.backfill_series(
+            isin, venue, start, end, expected_days=set(archive)
+        )
+    except Exception:
+        raise ValueError("Provider verification unavailable") from None
+    if result["incomplete"] or len(result["quotes"]) != len(archive):
+        raise ValueError("Provider session mismatch")
+    for q in result["quotes"]:
+        bar = archive[q.source_timestamp.astimezone(IST).date()]
+        if any(
+            bar[k] != getattr(q.bar, k)
+            for k in ("open", "high", "low", "close", "volume")
+        ):
+            raise ValueError("Provider OHLCV mismatch")
+
+
+def run(db, series, root, evaluate_only=False, *, verify_provider=False):
     if not evaluate_only and not approved():
         raise PermissionError("REAL_TRAINING_BLOCKED")
     records = dataset(db, series)
+    if verify_provider:
+        confirm_archive(series, records)
     bars, sectors = adjusted(records)
     origin = records[-1][0]
     record_outcomes(db, series, records, bars)
@@ -327,7 +360,12 @@ def main():
     parser.add_argument("--horizon", type=int, choices=HORIZONS)
     parser.add_argument("--file", type=Path)
     parser.add_argument("--sha256")
+    parser.add_argument("--verify-provider", action="store_true")
     args = parser.parse_args()
+    if args.verify_provider and args.command not in ("quality", "train"):
+        parser.error(
+            "Provider verification is restricted to explicit quality or training runs"
+        )
     if args.command in ("train", "cycle", "promote") and not approved():
         raise SystemExit("REAL_TRAINING_BLOCKED")
     with connection(
@@ -392,6 +430,8 @@ def main():
             print("Verified observations", ingest(db, args.file, args.sha256))
         elif args.command == "quality" and args.series:
             data = dataset(db, args.series, quality=True)
+            if args.verify_provider:
+                confirm_archive(args.series, data)
             adjusted(data)
             print("Matched sessions", len(data), data[0][0], data[-1][0])
         elif args.command in ("train", "evaluate") and args.series:
@@ -400,6 +440,7 @@ def main():
                 args.series,
                 Path(os.getenv("QUANT_MODEL_DIR", ".models")),
                 args.command == "evaluate",
+                verify_provider=args.verify_provider,
             )
         else:
             parser.error("Missing required inputs")

@@ -142,6 +142,16 @@ def run_cloud(config, output):
 def bundle(config):
     """Package only reviewed source modules into Kaggle's single script."""
     cfg = spec(config)
+    return (
+        package_sources()
+        + f"""from app.workers.kaggle_job import run_cloud
+for flag in {FLAGS!r}: os.environ[flag]='true'
+run_cloud({cfg!r},Path('/kaggle/working'))
+"""
+    )
+
+
+def package_sources():
     root = Path(__file__).parents[1]
     modules = {}
     for name in (
@@ -177,9 +187,6 @@ for name,code in {modules!r}.items():
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(code,encoding='utf8')
 sys.path.insert(0,str(root))
-from app.workers.kaggle_job import run_cloud
-for flag in {FLAGS!r}: os.environ[flag]='true'
-run_cloud({cfg!r},Path('/kaggle/working'))
 """
 
 

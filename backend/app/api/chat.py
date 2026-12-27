@@ -217,7 +217,14 @@ async def research(request: Request, item: Question):
                     request,
                     extra["intent"]
                     if extra["intent"]
-                    in ("news", "risk", "fundamentals", "forecast", "comparison")
+                    in (
+                        "news",
+                        "risk",
+                        "fundamentals",
+                        "forecast",
+                        "comparison",
+                        "benchmark",
+                    )
                     else "stock",
                     dict(
                         data_status=status,
