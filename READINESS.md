@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 417 backend tests and 23 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from 7126294. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**13 of 16 checklist checks passed (81.25%).** Local regression after bdb6093 passed 433 backend tests with disposable PostgreSQL, 24 frontend tests, production build, browser checks at 375/768/1440 px, both n8n suites, Ruff and changed application type checks. No deselections. Hosted staging and production acceptance remain open. Prior restore evidence below is from the earlier rehearsal.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -19,9 +19,9 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Notification safety | PASS | Mock caps, opt-out, category and watchlist scope, bounded transient retries, invalid receipt rejection, redacted preview logs and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Requested browser states with intercepted data | PASS | Loading, empty, error recovery, DEMO, stale, pending and research evidence, abstention reasons, model version and timestamps. All four horizons at 375, 768 and 1440 pixels. Hosted acceptance remains separate. |
-| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals verified in a refreshed process. Listing v3 and observed hashes recorded. Independent manifest, calendar, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
+| Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals verified in a refreshed process. Listing v3 and observed hashes recorded. 815 sessions reconciled in the screened window. Independent manifest, listing history, raw quantities, as-known adjustments and rights review remain open. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
-| Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
+| Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target. Render and Vercel acceptance pending. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
 
 ## Analyzer delta from 7126294
 
@@ -49,7 +49,7 @@ This is a breakdown of the existing gates, not additional percentage points.
 | Hosted verification | BLOCKED | Provide a separate approved staging target and restricted credentials in the [staging runbook](HOSTED_VERIFICATION.md). |
 | Kapso and n8n safeguards | PASS | Signed receipt matching, cross-user rejection and deduplication tested with fixtures. Local n8n ready with 12 matched definitions and zero active. |
 | Sandbox delivery | BLOCKED | Resolve the conflicting LIVE phone status with Kapso, approve a reachable HTTPS callback, verify recipient ownership and opt-in, then separately approve one sandbox message. No message sent. |
-| Live preflight | BLOCKED | [Antigravity](ANTIGRAVITY_MINIMAL_HANDOFF.md) needs approved account access and a read-only token. Nine cases below excluded for this push because they exercise the deferred adapter or its orchestration. The previous automatic review restriction was retained because Upstox is still out of scope. |
+| Live preflight | BLOCKED | [Antigravity](ANTIGRAVITY_MINIMAL_HANDOFF.md) needs approved account access and a read-only token. Offline provider tests now included. No live request. |
 | Production rollout | BLOCKED | Separate authorization and hosted acceptance required. |
 | Trading and automated execution | NOT APPLICABLE | Research only. |
 

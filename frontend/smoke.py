@@ -24,6 +24,7 @@ def respond(route):
             respond.retried = True
             return route.fulfill(status=500, json={})
         ctx = body["context"]
+        assert ctx["detail"] in ("beginner", "advanced") and "preview=true" in url.query
         return route.fulfill(
             json={
                 "data_status": "STALE",

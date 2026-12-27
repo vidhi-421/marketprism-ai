@@ -183,6 +183,18 @@ def pulse(request: Request, isin: str, exchange: Exchange):
         ).fetchall()
         summary, moves = movements(records, latest, prior)
         selected = next((m for m in moves if m["isin"] == isin.upper()), None)
+        sectors = dict(
+            db.execute(
+                """select l.isin,coalesce(t.sector,l.sector) from marketprism_coverage.listings l
+            left join marketprism_coverage.tags t on t.isin=l.isin and t.received<=%s and t.as_of<=%s
+            where l.exchange=%s and l.received<=%s and l.as_of<=%s""",
+                (now, today, exchange, now, today),
+            ).fetchall()
+        )
+        sector = sectors.get(isin.upper()) if selected else None
+        peers = [
+            m["change"] for m in moves if sector and sectors.get(m["isin"]) == sector
+        ]
         events = db.execute(
             """select kind,reference,published,received,payload from marketprism_coverage.disclosures
           where exchange=%s and isin=%s and published<=received and received<=%s and
@@ -216,6 +228,9 @@ def pulse(request: Request, isin: str, exchange: Exchange):
         exchange=exchange,
         summary=summary,
         selected=selected,
+        sector=dict(name=sector, count=len(peers), change=sum(peers) / len(peers))
+        if len(peers) >= 2
+        else None,
         notices=notices,
         calendar=sorted(calendar, key=lambda x: x["day"], reverse=True),
     )

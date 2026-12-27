@@ -35,7 +35,7 @@ def ask(monkeypatch):
 
     def send(question, locale="english", **context):
         r = client.post(
-            path + "?explain=true",
+            path + "?explain=true&preview=true",
             json=dict(
                 question=question,
                 locale=locale,
@@ -197,7 +197,16 @@ def test_archive_only_news_and_replay(ask):
                 data_status="HISTORICAL",
                 source_timestamp=stamp.isoformat(),
                 received_timestamp=stamp.isoformat(),
-                items=[{}],
+                items=[
+                    dict(
+                        sentiment_score=0.25,
+                        headline="Quarterly results",
+                        published_at=stamp.isoformat(),
+                        received_at=stamp.isoformat(),
+                        source="BSE",
+                        source_tier="exchange_filing",
+                    )
+                ],
                 weighted_sentiment=0.25,
                 abstained=False,
             ),
@@ -209,6 +218,8 @@ def test_archive_only_news_and_replay(ask):
             "News sentiment kya hai?", "hinglish", exchange="BSE", as_of=str(cutoff)
         )
         assert news.call_args.args[-1].date() == cutoff
+        assert result["evidence"]["events"][0]["event"] == "earnings"
+        assert "notification_preview" not in result
         assert result["evidence"]["sentiment"] == 0.25 and result["freshness_days"] == 1
         assert result["confidence"] is None
         assert ask("forecast", as_of=str(cutoff))["reason"] == "no_replay_promotion"
@@ -366,3 +377,116 @@ def test_close_only_and_expiry(ask):
         ]
         stale = ask("price")
         assert stale["reason"] == "stale_archive" and stale["evidence"] == {}
+
+
+def test_advanced_read_only_preview(ask):
+    row = card("5D")
+    row["top_factors"] = [{"feature": "atr", "weight": 0.1}]
+    with patch.object(desk_chat.forecast, "forecast", return_value=row):
+        advanced = ask("forecast", detail="advanced")
+        normal = ask("forecast")
+    assert "atr" in advanced["answer"] and "atr" not in normal["answer"]
+    preview = advanced["notification_preview"]
+    assert (
+        not preview["sent"]
+        and not preview["delivery_enabled"]
+        and not preview["whatsapp_enabled"]
+    )
+    assert "HISTORICAL" in preview["body"]
+    assert (
+        preview["idempotency_key"] == normal["notification_preview"]["idempotency_key"]
+    )
+
+
+def test_peer_dates(ask):
+    rows = [Prices(open=p, close=p, low=p, high=p, volume=1) for p in (100, 104)]
+    times = [day - timedelta(days=1), day]
+    with (
+        patch.object(
+            desk_chat,
+            "listing",
+            side_effect=[(isin, "RELIANCE"), ("peer", "OTHER")] * 2,
+        ),
+        patch.object(
+            desk_chat,
+            "history",
+            side_effect=[(times, rows, now)] * 3 + [(times[1:], rows, now)],
+        ),
+    ):
+        data = ask("compare RELIANCE vs OTHER", horizon="1D")
+        assert data["evidence"]["returns"] == pytest.approx([0.04, 0.04])
+        assert (
+            ask("compare RELIANCE vs OTHER", horizon="1D")["reason"]
+            == "unaligned_sessions"
+        )
+
+
+def test_document_cutoff_and_integrity(ask, tmp_path, monkeypatch):
+    p = tmp_path / "doc.json"
+    doc = dict(
+        isin=isin,
+        reference="Fixture",
+        page=7,
+        kind="annual",
+        published=now.isoformat(),
+        received=now.isoformat(),
+        text="Reported revenue",
+    )
+    p.write_text(
+        json.dumps(
+            [
+                doc,
+                dict(
+                    doc,
+                    received=(now + timedelta(days=2)).isoformat(),
+                    text="Future revenue",
+                ),
+            ]
+        )
+    )
+    monkeypatch.setenv("RESEARCH_DOCUMENTS_AUTHORIZED", "true")
+    monkeypatch.setenv("RESEARCH_DOCUMENTS_PATH", str(p))
+    monkeypatch.setenv("RESEARCH_DOCUMENTS_SHA256", sha256(p.read_bytes()).hexdigest())
+    result = ask("document revenue")
+    assert "p.7" in result["answer"] and "Future" not in result["answer"]
+    p.write_text("[]")
+    assert ask("document revenue")["reason"] == "no_verified_document"
+
+
+def test_sector_and_filing(ask):
+    base = dict(
+        data_status="HISTORICAL",
+        abstained=False,
+        source="Fixture",
+        source_timestamp=now,
+        received_timestamp=now,
+    )
+    with (
+        patch.object(
+            desk_chat,
+            "desk_pulse",
+            return_value=dict(
+                **base, sector=dict(name="Fixture", count=2, change=0.05)
+            ),
+        ),
+        patch.object(
+            desk_chat.desk,
+            "disclosures",
+            return_value=dict(
+                **base,
+                items=[
+                    dict(
+                        reference="Annual",
+                        period_end=str(day),
+                        basis="standalone",
+                        revenue_inr=100,
+                        net_income_inr=12,
+                        net_margin_percent=12,
+                    )
+                ],
+            ),
+        ),
+    ):
+        assert "5.00%" in ask("Sector trend")["answer"]
+        assert "12%" in ask("Financial ratios")["answer"]
+        assert ask("Financial ratios", as_of=str(day))["reason"] == "no_replay_filing"

@@ -58,3 +58,11 @@ An illustrative abstention for an authenticated forecast request with no promote
 - “WhatsApp delivery status” reads only the authenticated user's latest local delivered/read confirmation linked to an accepted message. The timestamp is the ledger recording time. The signed Kapso receiver is the receipt path. No phone, message, event key, scheduling or outbound operation is available through chat.
 - HTTP 200 includes normal abstentions. HTTP 401 means authentication failed, 403 blocks unsafe requests, 422 indicates schema errors, 429 requests a pause, 503 means the source is unavailable and 504 means timeout. Desk lookup has a 12-second application deadline with database and provider limits underneath. Manual retry reissues a read. Private sessions are throttled at 60 requests per minute per identity, with a shared public research bucket for unauthenticated development. Do not retry a safety refusal.
 - No-store responses and metadata-only audit events. No raw question, transcript, credentials or model-authored numbers are persisted by chat.
+
+## Archive research extensions
+
+Use `compare RELIANCE vs TCS` for unadjusted returns across matching dated bars, `sector trend` for equal-weight archive changes with at least two classified constituents, and `financial ratios` for the latest reported net margin. Comparisons require aligned observations but cannot certify exchange calendar completeness. Context accepts detail (beginner or advanced) and peer for follow-ups. Advanced mode shows model-wide feature importance when available. Headline labels and positive/negative counts describe wording only.
+
+For `document revenue`, use only excerpts authorized for every private desk user. Set RESEARCH_DOCUMENTS_AUTHORIZED=true, RESEARCH_DOCUMENTS_PATH and RESEARCH_DOCUMENTS_SHA256 for a reviewed UTF-8 JSON array up to 2 MB. Each item requires isin, reference, positive page, kind (annual, quarterly, earnings, disclosure or research), text, published and received with timezone. At most three matching excerpts known by the cutoff are displayed locally. No document upload or remote file search.
+
+Authenticated current desk queries with `?preview=true` can render a notification draft from verified evidence. The digest identifies the event, not a recipient. The preview cannot read recipients, enqueue work, change consent or send messages.

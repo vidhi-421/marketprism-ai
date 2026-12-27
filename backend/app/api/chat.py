@@ -20,6 +20,7 @@ from app.adapters.demo import MASTER
 from app.api import desk_chat, private
 from app.config import EVENT
 from app.db.store import connection
+from app.services.briefing import draft
 from app.services.chat import IST, render
 from app.services.explanations import explain
 
@@ -111,7 +112,7 @@ async def research(request: Request, item: Question):
             result = dict(extra, source=source, data_status=status)
             async with asyncio.timeout(12):
                 reason = await run_in_threadpool(
-                    desk_chat.resolve, request, result, ctx.as_of, hi
+                    desk_chat.resolve, request, result, ctx.as_of, hi, ctx, q
                 )
             status = result.pop("data_status")
             source = result.pop("source")
@@ -208,14 +209,23 @@ async def research(request: Request, item: Question):
         and not ctx.as_of
         and not reason
         and status != "DEMO"
-        and extra["intent"] != "receipt"
+        and extra["intent"] not in ("receipt", "document")
     ):
         try:
             async with asyncio.timeout(8):
                 note = await explain(
                     request,
-                    "risk" if extra["intent"] == "risk" else "stock",
-                    dict(data_status=status, source_timestamp=stamp, abstained=False),
+                    extra["intent"]
+                    if extra["intent"]
+                    in ("news", "risk", "fundamentals", "forecast", "comparison")
+                    else "stock",
+                    dict(
+                        data_status=status,
+                        source_timestamp=stamp,
+                        abstained=False,
+                        detail=ctx.detail,
+                        evidence=extra.get("evidence"),
+                    ),
                 )
             if note and note.provider == "Fallback":
                 note = None
@@ -226,6 +236,17 @@ async def research(request: Request, item: Question):
             request,
             "stock",
             dict(data_status=status, source_timestamp=stamp, abstained=bool(reason)),
+        )
+    if (
+        ctx
+        and not ctx.as_of
+        and not reason
+        and stamp
+        and getattr(request.state, "uid", None)
+        and request.query_params.get("preview") == "true"
+    ):
+        extra["notification_preview"] = draft(
+            extra, status, source, stamp, answer, hi, note
         )
     return JSONResponse(
         jsonable_encoder(

@@ -10,6 +10,43 @@ from app.adapters.explanations import NOTICE, choose
 
 # Wording is paired so toggling language never changes the selected meaning.
 COPY = {
+    "forecast": (
+        (
+            "The range describes uncertainty. The estimate is conditional on past patterns.",
+            "Range uncertainty dikhata hai. Estimate purane patterns par depend karta hai.",
+        ),
+        (
+            "A probability is conditional on the model and horizon. An interval can miss during a regime change.",
+            "Probability model aur period par depend karti hai. Market badle toh range galat ho sakti hai.",
+        ),
+    ),
+    "comparison": (
+        (
+            "Compare the same dates and currency.",
+            "Wahi dates aur currency compare karein.",
+        ),
+        (
+            "Different corporate actions may distort unadjusted close comparisons.",
+            "Corporate actions se unadjusted prices ka comparison badal sakta hai.",
+        ),
+    ),
+    "fundamentals": (
+        (
+            "Net margin shows how much revenue remains as profit.",
+            "Net margin dikhata hai ki revenue mein se kitna profit bacha.",
+        ),
+        (
+            "Check the accounting basis before comparing margins or valuing future cash flows.",
+            "Margins ya future cash flows compare karne se pehle accounting basis dekhein.",
+        ),
+    ),
+    "news": (
+        ("Headline tone is context only.", "Headline ka tone sirf context hai."),
+        (
+            "Opposing headlines can cancel in the aggregate score. Check issuer filings first.",
+            "Opposite headlines ka score cancel ho sakta hai. Issuer filing pehle dekhein.",
+        ),
+    ),
     "stock": (
         (
             "A price change describes the period shown. It cannot tell us what happens next.",
@@ -112,6 +149,15 @@ async def explain(request, topic, data) -> Note | None:
             and data.get("risk_level") in ("Low risk", "Medium risk", "High risk")
         ):
             facts["risk_level"] = data["risk_level"]
+        if data.get("detail") in ("beginner", "advanced"):
+            facts["detail"] = data["detail"]
+            evidence = data.get("evidence") or {}
+            if topic == "forecast" and evidence.get("interval90"):
+                low, high = evidence["interval90"]
+                facts["range_crosses_zero"] = bool(low < 0 < high)
+            if topic == "news" and evidence.get("tone"):
+                tone = evidence["tone"]
+                facts["mixed_tone"] = bool(tone["positive"] and tone["negative"])
         provider, choice = await choose(json.dumps(facts, ensure_ascii=False), status)
     english, hinglish = {
         "plain": plain,

@@ -36,10 +36,10 @@ export function researchChat(api) {
   const symbol = field("chatSymbol"), exchange = field("chatExchange");
   const horizon = field("chatHorizon"), mode = field("chatMode");
   const question = field("chatQuestion"), language = field("chatLanguage");
-  let generation = 0, previous = "", date = "";
+  let generation = 0, previous = "", date = "", peer = "";
   function clear(reset = true) {
     generation++;
-    if (reset) previous = "";
+    if (reset) { previous = ""; peer = ""; }
     retry.hidden = true;
     answer.replaceChildren();
     answer.removeAttribute("aria-busy");
@@ -71,15 +71,19 @@ export function researchChat(api) {
     event.preventDefault();
     const body = questionBody(question.value, language.value, symbol.value, exchange.value,
       horizon.value, previous, date, mode.value);
+    if (body.context) {
+      Object.assign(body.context, { detail: field("advanced").getAttribute("aria-pressed") === "true" ? "advanced" : "beginner", peer: peer || null });
+    }
     const id = ++generation;
     answer.textContent = "Checking sources…";
     answer.setAttribute("aria-busy", "true");
     retry.hidden = true;
     try {
-      const data = await api("chat/research", body);
+      const data = await api(body.context ? "chat/research?preview=true" : "chat/research", body);
       if (id !== generation) return;
-      if (body.context && data.symbols?.length === 1 && data.exchange && data.horizon) {
+      if (body.context && data.symbols?.length >= 1 && data.exchange && data.horizon) {
         symbol.value = data.symbols[0];
+        peer = data.symbols[1] || "";
         exchange.value = data.exchange;
         horizon.value = data.horizon;
         previous = data.intent;
@@ -89,6 +93,13 @@ export function researchChat(api) {
         const p = document.createElement("p");
         p.textContent = line;
         answer.append(p);
+      }
+      if (data.notification_preview?.body && data.notification_preview.sent === false) {
+        const details = document.createElement("details");
+        const label = document.createElement("summary");
+        label.textContent = "Notification preview · delivery disabled";
+        details.append(label, document.createTextNode(data.notification_preview.body));
+        answer.append(details);
       }
       retry.hidden = Boolean(data?.answer?.trim()) &&
         !["timeout", "archive_unavailable", "provider_unavailable"].includes(data.reason);

@@ -1,4 +1,4 @@
-"""Read-only HistoricalBackfillProvider skeleton for final-stage Upstox activation.
+"""Read-only HistoricalBackfillProvider for final-stage Upstox activation.
 
 DISABLED BY DEFAULT. Makes zero live network requests unless the operator
 explicitly sets UPSTOX_BACKFILL_ENABLED=true, UPSTOX_ANALYTICS_TOKEN, and a
@@ -16,8 +16,10 @@ from os import getenv
 from pathlib import Path
 from time import monotonic, sleep
 
+from app.adapters import upstox
+from app.adapters.exchanges import IST, today
 from app.adapters.provider import Action, Quote
-from app.models.bar import Exchange
+from app.models.bar import Bar, Exchange
 from app.services.history_pipeline import validate_calendar
 
 UPSTOX_NOT_PROVIDED = (
@@ -95,9 +97,8 @@ class UpstoxBackfillAdapter:
                 raise PermissionError(
                     "Upstox backfill is disabled until authorized credentials and license_reference are configured."
                 )
-            raise PermissionError(
-                "Live Upstox HTTP backfill wiring is intentionally disabled in pre-Upstox stage."
-            )
+            if end.date() >= today():
+                raise ValueError("Completed sessions only")
         if not self.license_reference.strip():
             raise PermissionError("license_reference required")
         span = (end.date() - start.date()).days + 1
@@ -108,7 +109,34 @@ class UpstoxBackfillAdapter:
         for attempt in range(max(1, self.max_retries)):
             self._throttle()
             try:
-                return self.fetcher(isin, exchange, start.date(), end.date())
+                if self.fetcher is not None:
+                    return self.fetcher(isin, exchange, start.date(), end.date())
+                result = upstox.read(
+                    exchange, isin, exchange + "_EQ|" + isin, start.date(), end.date()
+                )
+                rows = result.get("candles")
+                received = result.get("received_timestamp")
+                if (
+                    result.get("data_status") != "HISTORICAL"
+                    or not isinstance(rows, list)
+                    or not rows
+                    or not isinstance(received, datetime)
+                ):
+                    raise ValueError("Missing historical evidence")
+                return [
+                    Quote(
+                        isin=isin,
+                        exchange=exchange,
+                        interval="1D",
+                        bar=Bar.model_validate(row),
+                        source="Upstox Analytics",
+                        source_timestamp=row["timestamp"],
+                        received_timestamp=received,
+                        data_status="HISTORICAL",
+                        disclaimer="Historical daily observations only.",
+                    )
+                    for row in rows
+                ]
             except (TimeoutError, ConnectionError, OSError) as exc:
                 last_err = exc
                 if attempt + 1 >= max(1, self.max_retries):
@@ -138,9 +166,28 @@ class UpstoxBackfillAdapter:
         expected_days: set[date] | None = None,
     ) -> dict:
         """Execute resumable, rate-limited chunk backfill with dedup & provenance."""
-        state = {"completed": {}, "last_day": None}
+        scope = f"{exchange}:{isin}:{start}"
+        state: dict = {"completed": {}, "last_day": None, "scope": scope}
         if checkpoint_path is not None and checkpoint_path.exists():
             state = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        if state.get("scope") != scope or (
+            state.get("last_day") and date.fromisoformat(state["last_day"]) > end
+        ):
+            raise ValueError("Incompatible checkpoint")
+        # A partial download can answer diagnostic queries. A caller requiring
+        # calendar validation must re-fetch rather than trust that checkpoint.
+        calendar_key = (
+            None
+            if expected_days is None
+            else hashlib.sha256(
+                ",".join(map(str, sorted(expected_days))).encode()
+            ).hexdigest()
+        )
+        if expected_days is not None and (
+            state.get("calendar_key") != calendar_key or state.get("partial")
+        ):
+            state = {"completed": {}, "last_day": None, "scope": scope}
+        state["calendar_key"] = calendar_key
         resume_after = (
             date.fromisoformat(state["last_day"]) if state.get("last_day") else None
         )
@@ -161,10 +208,23 @@ class UpstoxBackfillAdapter:
             )
             chunks_fetched += 1
             for q in quotes:
-                d = q.source_timestamp.date()
+                d = q.source_timestamp.astimezone(IST).date()
+                if (
+                    q.isin != isin
+                    or q.exchange != exchange
+                    or q.interval != "1D"
+                    or not c_start <= d <= c_end
+                    or q.bar.timestamp != q.source_timestamp
+                    or q.data_status != "HISTORICAL"
+                ):
+                    raise ValueError("Invalid backfill evidence")
                 if d in dedup and dedup[d].bar != q.bar:
                     raise ValueError(f"Conflicting duplicate bar for {isin} on {d}")
                 dedup[d] = q
+            if expected_days is not None and {
+                d for d in expected_days if c_start <= d <= c_end
+            } != {d for d in dedup if c_start <= d <= c_end}:
+                state["partial"] = True
             state["completed"][key] = dict(rows=len(quotes))
             state["last_day"] = str(c_end)
             if checkpoint_path is not None:
@@ -188,6 +248,11 @@ class UpstoxBackfillAdapter:
             exchange=exchange,
             license_reference=self.license_reference,
             chunks_fetched=chunks_fetched,
+            incomplete=bool(
+                state.get("partial")
+                or expected_days is None
+                or set(ordered_days) != expected_days
+            ),
             rows=len(ordered_days),
             date_min=str(ordered_days[0]) if ordered_days else None,
             date_max=str(ordered_days[-1]) if ordered_days else None,
@@ -197,7 +262,7 @@ class UpstoxBackfillAdapter:
             quotes=[dedup[d] for d in ordered_days],
         )
 
-    # Unused read-only Protocol stubs failing closed until explicitly wired
+    # Only dated daily price history is supported.
     def history(self, isin, exchange, interval, start, end):
         if interval != "1D":
             raise PermissionError("Intraday backfill remains disabled pre-Upstox.")

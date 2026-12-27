@@ -378,3 +378,14 @@ test("only matched historical evidence triggers session alerts", () => {
   assert.equal(alerts(pulse, 3).length, 1);
   for (const data_status of ["DEMO","STALE","UNAVAILABLE"]) assert.deepEqual(alerts({...pulse,data_status}, 1), []);
 });
+
+test("static hosting uses the built desk and private same-origin API", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const prefix of ["", "../"]) {
+    const config = JSON.parse(await readFile(new URL(prefix + "vercel.json", import.meta.url), "utf8"));
+    assert.equal(config.outputDirectory, prefix ? "frontend/dist" : "dist");
+    assert.equal(config.rewrites[0].source, "/v1/:path*");
+    assert.equal(config.rewrites[0].destination, "https://marketprism-ai.onrender.com/v1/:path*");
+    assert.match(config.headers[0].headers[0].value, /no-store/);
+  }
+});

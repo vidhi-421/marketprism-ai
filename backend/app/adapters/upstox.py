@@ -5,6 +5,8 @@ import json
 import math
 from datetime import UTC, datetime
 from os import getenv
+from threading import Lock
+from time import monotonic, sleep
 from urllib.parse import quote
 
 import httpx
@@ -51,6 +53,50 @@ def timestamp(value):
     return datetime.fromtimestamp(int(value) / 1000, UTC)
 
 
+_lock = Lock()
+_next = 0.0
+
+
+def _request(client, path, params, token):
+    global _next
+    for attempt in range(2):
+        with _lock:
+            delay = _next - monotonic()
+            if delay > 1:
+                raise ValueError("Provider cooldown")
+            if delay > 0:
+                sleep(delay)
+            _next = monotonic() + 0.5
+        try:
+            response = client.get(
+                BASE + path,
+                params=params,
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/json",
+                },
+            )
+        except (httpx.TimeoutException, httpx.NetworkError):
+            if attempt:
+                raise
+            continue
+        if response.status_code == 429:
+            with _lock:
+                retry = response.headers.get("retry-after", "")
+                _next = max(
+                    _next,
+                    monotonic()
+                    + max(
+                        60, int(retry) if retry.isdecimal() and len(retry) <= 7 else 60
+                    ),
+                )
+        if response.status_code in (500, 502, 503, 504) and not attempt:
+            continue
+        response.raise_for_status()
+        return response.json()
+    raise ValueError("Provider unavailable")
+
+
 def read(venue, isin, key, start=None, end=None):
     token = getenv("UPSTOX_ANALYTICS_TOKEN")
     if (
@@ -58,6 +104,8 @@ def read(venue, isin, key, start=None, end=None):
         or venue not in ("NSE", "BSE")
         or key != venue + "_EQ|" + identity(isin)
     ):
+        raise ValueError
+    if bool(start) != bool(end):
         raise ValueError
     if start:
         if not end or not 0 <= (end - start).days <= 365:
@@ -68,17 +116,11 @@ def read(venue, isin, key, start=None, end=None):
         path = "/v2/market-quote/quotes"
         params = {"instrument_key": key}
     with httpx.Client(timeout=8, trust_env=False, follow_redirects=False) as client:
-        response = client.get(
-            BASE + path,
-            params=params,
-            headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
-        )
-        response.raise_for_status()
-        body = response.json()
+        body = _request(client, path, params, token)
     received = datetime.now(UTC)
     if body["status"] != "success":
         raise ValueError
-    if start:
+    if start and end:
         rows = {}
         for ts, o, h, low, c, v, *_ in body["data"]["candles"]:
             stamp = timestamp(ts)

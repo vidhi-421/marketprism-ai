@@ -43,21 +43,7 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
-          # Only this main push has an explicit provider-test exclusion.
-          # All pull requests and subsequent pushes retain the default suite.
-          scope=()
-          if [[ "$GITHUB_REF" == refs/heads/main && "${{ github.event.before }}" == 7126294843364c4a8c91d00dd39188babd82efd9 ]]; then
-            scope=(
-              --deselect=tests/test_coverage.py::test_private
-              --deselect=tests/test_coverage.py::test_archive
-              --deselect=tests/test_coverage.py::test_read_only
-              --deselect=tests/test_pre_upstox_readiness.py::test_upstox_backfill
-              --deselect=tests/test_pre_upstox_readiness.py::test_partial_horizon_publication
-              --deselect=tests/test_research_integration.py::test_missing_or_failed_stage
-              --deselect=tests/test_technical.py::test_analysis_never_uses_demo_or_upstox
-            )
-          fi
-          TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q "${scope[@]}"
+          TEST_DATABASE_URL="postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test" pytest -q
           node tests/workflows.mjs
           node tests/phase3_workflows.mjs
   migrations:

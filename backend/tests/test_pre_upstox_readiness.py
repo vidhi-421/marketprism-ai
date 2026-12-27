@@ -89,6 +89,7 @@ def test_upstox_backfill_mock_resume_retry_and_dedup(tmp_path):
         checkpoint_path=ckpt,
         expected_days={date(2024, 1, i) for i in range(1, 6)},
     )
+    assert res1["incomplete"]
     assert res1["chunks_fetched"] == 1 and res1["rows"] == 2
     assert res1["calendar"]["missing_sessions"] == [
         "2024-01-02",

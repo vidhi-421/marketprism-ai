@@ -9,9 +9,10 @@ from pydantic import BaseModel, Field
 from app.adapters import demo
 from app.adapters.exchanges import IST
 from app.api import desk, forecast, routes
+from app.api.analyzer import pulse as desk_pulse
 from app.db.store import connection
 from app.models.bar import Exchange
-from app.services import archive, sandbox
+from app.services import archive, briefing, sandbox
 from app.services.analytics import arithmetic_returns, var_and_es
 from app.services.risk import Guidance, guidance
 
@@ -25,7 +26,19 @@ INDEXES = {
 }
 Horizon = Literal["1D", "5D", "20D", "60D"]
 Intent = Literal[
-    "forecast", "change", "risk", "news", "trend", "index", "help", "quote", "receipt"
+    "forecast",
+    "change",
+    "risk",
+    "news",
+    "trend",
+    "index",
+    "help",
+    "quote",
+    "receipt",
+    "comparison",
+    "fundamentals",
+    "document",
+    "sector",
 ]
 
 
@@ -33,6 +46,8 @@ class Context(BaseModel, extra="forbid"):
     exchange: Exchange = "NSE"
     horizon: Horizon = "5D"
     previous: Intent | None = None
+    peer: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9&.-]{1,40}$")
+    detail: Literal["beginner", "advanced"] = "beginner"
     as_of: date | None = None
     symbol: str | None = Field(
         default=None,
@@ -42,6 +57,18 @@ class Context(BaseModel, extra="forbid"):
 
 def parse(q, ctx):
     s = q.lower().strip(" ?!.")
+    match = re.fullmatch(
+        r"(?:compare )?([a-z0-9&.-]+) (?:vs|versus|and) ([a-z0-9&.-]+)", s
+    )
+    if match:
+        ctx.peer = match[2].upper()
+        return "comparison", match[1].upper(), ctx.exchange, ctx.horizon
+    if s in ("sector", "sector performance", "sector trend", "sector analysis"):
+        return "sector", (ctx.symbol or "").upper(), ctx.exchange, ctx.horizon
+    if s.startswith("document "):
+        return "document", (ctx.symbol or "").upper(), ctx.exchange, ctx.horizon
+    if s in ("fundamentals", "net margin", "earnings", "financial ratios"):
+        return "fundamentals", (ctx.symbol or "").upper(), ctx.exchange, ctx.horizon
     periods = set(re.findall(r"\b(\d+)[ -]*(?:d|days?|din)\b", s))
     venues = set(re.findall(r"\b(nse|bse)\b", s))
     if len(periods) > 1 or periods - {"1", "5", "20", "60"} or len(venues) > 1:
@@ -151,7 +178,9 @@ def previous_origin(isin, venue, horizon, version, origin):
     return releases[1][0], releases[0][1]
 
 
-def resolve(request, out: dict, as_of: date | None, hi: bool):
+def resolve(
+    request, out: dict, as_of: date | None, hi: bool, ctx: Context, question: str
+):
     intent = out["intent"]
     venue, h = out["exchange"], out["horizon"]
     symbol = next(iter(out["symbols"]), None)
@@ -229,6 +258,113 @@ def resolve(request, out: dict, as_of: date | None, hi: bool):
         return "listing_not_verified"
     isin, ticker = found
     out["symbols"] = [ticker]
+    out["isin"] = isin
+    if intent == "sector":
+        if as_of:
+            return "no_replay_classification"
+        pulse = desk_pulse(request, isin, venue)
+        cite(pulse)
+        sector = pulse.get("sector")
+        if pulse.get("abstained") or not isinstance(sector, dict):
+            return "no_verified_sector"
+        out["evidence"] = sector
+        out["answer"] = (
+            text(
+                "Equal-weight archive change, not a sector index.",
+                "Archive ka equal-weight badlav hai, sector index nahi.",
+            )
+            + f" {sector['name']} · {sector['count']} stocks · {sector['change']:.2%}."
+        )
+        return None
+    if intent == "document":
+        docs = briefing.documents(isin, cutoff, question.partition(" ")[2])
+        if not docs:
+            return "no_verified_document"
+        out.update(
+            source=docs[0].reference,
+            data_status="HISTORICAL",
+            source_timestamp=docs[0].published,
+            received_timestamp=docs[0].received,
+            evidence={
+                "references": [
+                    dict(
+                        source=d.reference,
+                        page=d.page,
+                        published=d.published,
+                        received=d.received,
+                    )
+                    for d in docs
+                ]
+            },
+            answer=text("Reported excerpts only. ", "Sirf reported excerpts. ")
+            + " ".join(f"[{d.reference} p.{d.page}] {d.text}" for d in docs),
+        )
+        return None
+    if intent == "fundamentals":
+        if as_of:
+            return "no_replay_filing"
+        filing = desk.disclosures(request, isin, venue, "fundamentals")
+        cite(filing)
+        if filing["abstained"]:
+            if filing.get("reason") == "stale_disclosure":
+                out["data_status"] = "STALE"
+            return filing["reason"]
+        items = filing.get("items")
+        if not isinstance(items, list) or not items:
+            return "no_verified_observations"
+        item = items[0]
+        out["evidence"] = {
+            k: item[k]
+            for k in (
+                "reference",
+                "period_end",
+                "basis",
+                "revenue_inr",
+                "net_income_inr",
+                "net_margin_percent",
+            )
+        }
+        out["answer"] = (
+            f"{ticker} · {item['basis']} · {item['period_end']} · {item['reference']}. "
+            + text(
+                "Net income as a percentage of revenue",
+                "Revenue ke percent mein net income",
+            )
+            + f" {item['net_margin_percent']}%."
+        )
+        return None
+    if intent == "comparison":
+        other = listing(ctx.peer, venue, cutoff) if ctx.peer else None
+        if not other or other[0] == isin:
+            return "listing_not_verified"
+        values = [history(k, venue, day, cutoff) for k in (isin, other[0])]
+        if not all(values):
+            return "no_verified_history"
+        n = int(h[:-1])
+        dates = [v[0][-n - 1 :] for v in values if v]
+        if (
+            len(dates[0]) != n + 1
+            or dates[0] != dates[1]
+            or any(not 1 <= (b - a).days <= 5 for a, b in zip(dates[0], dates[0][1:]))
+        ):
+            return "unaligned_sessions"
+        out.update(
+            symbols=[ticker, other[1]],
+            source=venue + " UDiFF EOD",
+            source_timestamp=dates[0][-1],
+            received_timestamp=max(v[2] for v in values if v),
+            data_status="HISTORICAL",
+        )
+        if (day - dates[0][-1]).days > 3:
+            out["data_status"] = "STALE"
+            return "stale_archive"
+        changes = [v[1][-1].close / v[1][-n - 1].close - 1 for v in values if v]
+        out["evidence"] = {"returns": changes, "start": dates[0][0]}
+        out["answer"] = (
+            text("Unadjusted historical returns", "Purane unadjusted returns")
+            + f" ({h}) · {ticker} {changes[0]:.2%} · {other[1]} {changes[1]:.2%}."
+        )
+        return None
     if intent == "quote":
         price = desk.archive_quote(request, isin, venue, day if as_of else None)
         cite(price)
@@ -250,11 +386,25 @@ def resolve(request, out: dict, as_of: date | None, hi: bool):
             return result["reason"]
         score = result["weighted_sentiment"]
         n = len(result["items"])
-        out["evidence"] = {"sentiment": score, "headlines": n}
+        groups, events = briefing.news_evidence(result["items"])
+        out["evidence"] = {
+            "sentiment": score,
+            "headlines": n,
+            "tone": groups,
+            "events": events,
+        }
         out["answer"] = text(
             f"{n} eligible headlines scored {score:+.2f} on a -1 to +1 word scale. This is context only and does not change the forecast.",
             f"{n} headlines ka word score {score:+.2f} hai (-1 se +1). Yeh sirf context hai, forecast par iska asar nahi hai.",
         )
+        if events:
+            out["answer"] += (
+                f" Positive {groups['positive']} · Negative {groups['negative']} · Neutral {groups['neutral']}. "
+                + " ".join(
+                    f"[{e['source']} · {e['tier']} · {e['published']}] {e['event']} — {e['headline']}"
+                    for e in events
+                )
+            )
         return None
     if intent in ("forecast", "change"):
         if as_of:
@@ -313,6 +463,27 @@ def resolve(request, out: dict, as_of: date | None, hi: bool):
             f"Over {h[:-1]} trading sessions, estimated return is {card['expected_return']:.2%}. Directional confidence is {confidence:.1%}. The nominal 90% interval is {lo:.2%} to {high:.2%}, implying {downside:.2%} downside at its lower edge. Outcomes can fall outside it if conditions change.",
             f"{h[:-1]} trading sessions ka estimated return {card['expected_return']:.2%} hai. Direction par confidence {confidence:.1%} hai. 90% ka estimated range {lo:.2%} se {high:.2%} hai. Neeche wale end par downside {downside:.2%} hai. Haalaat badle toh nuksaan zyada ho sakta hai.",
         )
+        if ctx.detail == "advanced":
+            factors = [
+                row["feature"]
+                for row in card.get("top_factors", [])
+                if re.fullmatch(r"[a-zA-Z0-9_]{1,50}", row["feature"])
+            ]
+            out["evidence"]["factors"] = factors
+            if factors:
+                out["answer"] += (
+                    text(
+                        " Model-wide importance, not local direction: ",
+                        " Model ke important inputs, direction ka proof nahi: ",
+                    )
+                    + ", ".join(factors)
+                    + "."
+                )
+            if lo < 0 < high:
+                out["answer"] += text(
+                    " Both positive and negative returns fall within this interval.",
+                    " Is range mein faayda aur nuksaan dono aate hain.",
+                )
         return None
     bars = history(isin, venue, day, cutoff)
     if not bars:

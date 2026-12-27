@@ -182,11 +182,11 @@ def test_offline_package_and_private_api(monkeypatch, tmp_path):
     path = folder / cfg["file"]
     data(1).to_csv(path, index=False)
     cfg["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-    code = (
-        job.bundle(cfg)
-        .replace("/kaggle/input", tmp_path.as_posix())
-        .replace("/kaggle/working", tmp_path.as_posix())
-    )
+    # Rewrite the entry point only. Its embedded source also contains a
+    # template with this path, and sandbox directory names can contain braces.
+    code = job.bundle(cfg).replace("/kaggle/input", tmp_path.as_posix())
+    prefix, suffix = code.rsplit("/kaggle/working", 1)
+    code = prefix + tmp_path.as_posix() + suffix
     script = tmp_path / "runner.py"
     script.write_text(code, encoding="utf8")
     subprocess.run(
@@ -399,6 +399,10 @@ def test_purged_comparison_all_horizons_on_synthetic_history(monkeypatch):
             assert fold["probability_end"] + h < fold["cal_start"]
             assert fold["cal_end"] + h < fold["test_start"]
         for metrics in report["holdout"].values():
+            assert sum(v["n"] for v in metrics["regimes"].values()) == metrics["n"]
+            screen = metrics["confidence_screen"]
+            assert screen["acceptance"] + screen["abstention"] == pytest.approx(1)
+            assert "accuracy_ci_block" in metrics
             assert 0 <= metrics["brier"] <= 1
             assert 0 <= metrics["ece"] <= metrics["mce"] + 1e-12 <= 1 + 1e-12
             assert 0 <= metrics["mae"] <= metrics["rmse"] + 1e-12

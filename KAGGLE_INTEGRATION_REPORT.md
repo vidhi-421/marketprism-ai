@@ -1,5 +1,24 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Independent session screen after bdb6093
+
+**REAL_TRAINING_BLOCKED.** The private, internet-disabled CPU run `vidhucode/marketprism-calendar-screen` v2 matched the prior aggregate file fingerprint for timontunes/nse-india-adjusted-equity-panel v3. See [screen and input pin](kaggle/session_screen.py). The declared CC BY-NC 4.0 and research-only permission do not establish upstream rights, independent input authenticity or permission to deploy.
+
+From July 2023 through 13 October 2026 the panel union matched 815 independently enumerated NSE cash dates with zero missing or extra dates. The calendar uses the [2023](https://nsearchives.nseindia.com/content/circulars/CMTR54757.pdf), [2024](https://nsearchives.nseindia.com/content/circulars/CMTR59722.pdf), [2025](https://nsearchives.nseindia.com/content/circulars/CMTR65587.pdf) and [2026](https://nsearchives.nseindia.com/content/circulars/CMTR71775.pdf) circulars with special sessions and subsequent notices listed in the script. Calendar SHA-256 is `aaa90dcb9468faa848b181e3a879ea24e782062e437f6a64f27026fc5333d1b4`.
+
+Zero invalid rows in the window under the screen's OHLC, positivity and raw-close reconstruction checks. There were **21,464 internal symbol-segment gaps** and 8,302 fractional adjusted quantities. No rounding, filling or inferred suspensions. Of 1,572 complete segments, 169 had unit factors and no recorded action in the window. Their symbol digest is `3adbe2a68a133bf38e87fa156af9b202b4dac6da75179e8aafad7387f9ef5014`. Filtering on uninterrupted future membership would cause selection bias. **Zero series admitted.**
+
+| Horizon | Fit minimum | Evidence minimum | Additional sessions needed for evidence in this window |
+|---|---:|---:|---:|
+| 1D | 374 | 374 | 0 |
+| 5D | 394 | 780 | 0 |
+| 20D | 469 | 2,970 | 2,155 |
+| 60D | 774 | 8,810 | 7,995 |
+
+Assess each horizon independently. Obtain a rights-cleared upstream manifest, ISIN listing/delisting and suspension history, raw traded quantities, announcement and receipt times, and as-known adjustment history before training. [NSE research access](https://www.nseindia.com/static/research/research-initiatives) is an alternative to investigate, subject to eligibility. No model fitted or promoted. All real metrics **NOT MEASURED**.
+
+The benchmark now reports holdout Brier and directional accuracy above and below training-median volatility, plus moving-block accuracy intervals by candidate. Its fixed 0.60 confidence screen includes accepted count, acceptance, abstention and conditional accuracy alongside all-observation metrics. This diagnostic does not modify the release gate.
+
 ## Training preflight from 7126294
 
 **REAL_TRAINING_BLOCKED by data evidence.** The launching shell had stale environment values. A backend process inheriting the protected Windows user values for ALLOW_REAL_MARKET_TRAINING and REAL_DATASET_LICENSE_APPROVED returned approved() = true. No flags were persisted or overridden with hardcoded values. The limited private research permission does not authorize production use.

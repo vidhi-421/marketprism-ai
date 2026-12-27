@@ -254,7 +254,9 @@ def inner_logistic_search(x, y, train, h):
     )
 
 
-def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width, raw_x):
+def diagnostics(
+    report, z, y, probs, expected, train, cal, test, h, *, width, raw_x, names
+):
     from sklearn.linear_model import QuantileRegressor
 
     report["inner_logistic_search"] = inner_logistic_search(raw_x, y, train, h)
@@ -281,7 +283,42 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width, ra
         estimate[test] + high_offset,
     )
     report["holdout"]["ensemble"]["interval_method"] = "empirical_diagnostic_only"
+    # Condition only on volatility observable at the forecast origin.
+    vol = raw_x[:, names.index("volatility20")]
+    threshold = float(np.median(vol[train]))
+    elevated = vol[test] > threshold
+    report["regime_volatility_threshold"] = threshold
+    block = max(5, h)
     for k, p in {**probs, "ensemble": vote}.items():
+        selected = p[test]
+        accepted = np.maximum(selected, 1 - selected) >= 0.6
+        correct = (selected >= 0.5) == (actual > 0)
+        diagnostic = report["holdout"][k]
+        diagnostic["confidence_screen"] = dict(
+            accepted=int(accepted.sum()),
+            acceptance=float(accepted.mean()),
+            abstention=float((~accepted).mean()),
+            conditional_accuracy=float(correct[accepted].mean())
+            if accepted.any()
+            else None,
+        )
+        diagnostic["regimes"] = {}
+        for regime, mask in (
+            ("above_train_median", elevated),
+            ("at_or_below_train_median", ~elevated),
+        ):
+            diagnostic["regimes"][regime] = dict(
+                n=int(mask.sum()),
+                accuracy=float(correct[mask].mean()) if mask.any() else None,
+                brier=float(np.mean((selected[mask] - (actual[mask] > 0)) ** 2))
+                if mask.any()
+                else None,
+            )
+        diagnostic["accuracy_ci_block"] = (
+            cf.block_bootstrap_coverage_ci(correct, block_size=block)
+            if len(actual) >= 2 * block
+            else None
+        )
         metrics = cf.compute_classification_report(actual > 0, p[test])
         for field in (
             "ece",
@@ -291,15 +328,6 @@ def diagnostics(report, z, y, probs, expected, train, cal, test, h, *, width, ra
             "accuracy_ci_iid",
         ):
             report["holdout"][k][field] = metrics[field]
-    # Contiguous blocks preserve short-range dependence from overlapping labels.
-    block = max(5, h)
-    report["holdout"][key]["accuracy_ci_block"] = (
-        cf.block_bootstrap_coverage_ci(
-            (probs[key][test] >= 0.5) == (actual > 0), block_size=block
-        )
-        if len(actual) >= 2 * block
-        else None
-    )
     report["baseline_deltas"] = {
         k: {
             base: {
@@ -385,7 +413,9 @@ def benchmark(rows, *, width=0.2):
                 prices,
                 names,
                 h,
-                diagnostics=lambda *a: diagnostics(*a, width=width, raw_x=x),
+                diagnostics=lambda *a: diagnostics(
+                    *a, width=width, raw_x=x, names=names
+                ),
             )
             start, end = report["split_bounds"]["test"]
             observed = prices[start : end + h + 1]

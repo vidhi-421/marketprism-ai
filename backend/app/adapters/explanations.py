@@ -13,6 +13,7 @@ from typing import Protocol
 
 import httpx
 
+from app.adapters.credit_budget import reserve
 from app.adapters.nse_chat import LOCAL_MODEL, OLLAMA
 
 URL = "https://api.prod.adaptionlabs.ai/api/v1/responses"
@@ -20,6 +21,7 @@ NOTICE = "Educational research guidance only. Not personalised investment advice
 SYSTEM = (
     """Select the most helpful approved wording for this verified result in simple English or Hinglish.
 Choose plain for a basic explanation or context to clarify uncertainty and limitations.
+Prefer context when tone is mixed, a range crosses zero or advanced detail is requested.
 Preserve abstention exactly, including the reason. Preserve DEMO/HISTORICAL/DELAYED/LIVE
 and other status labels, source and timestamp exactly. The server attaches them verbatim.
 Never invent prices, returns or facts, calculate, promise guaranteed profit, recommend
@@ -39,6 +41,8 @@ class Provider(Protocol):
 
 
 async def post(url, payload, headers=None):
+    if url == URL:
+        await asyncio.to_thread(reserve)
     async with httpx.AsyncClient(
         trust_env=False, follow_redirects=False, timeout=None
     ) as client:
@@ -63,6 +67,12 @@ class AdaptionProvider:
 
     async def select(self, prompt):
         model = getenv("ADAPTION_MODEL", "").strip()
+        if getenv("ADAPTION_REASONING_MODEL") and json.loads(prompt).get("topic") in (
+            "comparison",
+            "fundamentals",
+            "forecast",
+        ):
+            model = getenv("ADAPTION_REASONING_MODEL", "").strip()
         key = getenv("ADAPTION_API_KEY", "").strip()
         if (
             getenv("ADAPTION_ENABLED", "").lower() != "true"

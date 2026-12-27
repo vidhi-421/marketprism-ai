@@ -136,3 +136,9 @@ pooling. See [staging variables](HOSTED_VERIFICATION.md) for read-only checks.
 
 Keep 010_kapso_sandbox.sql and its role local. [Sandbox configuration](backend/WHATSAPP.md)
 is independent of deployment. Leave KAPSO_ENABLED=false and all delivery off.
+
+## Static frontend handoff
+
+Use the existing project. With repository root, [Vercel configuration](vercel.json) builds frontend/dist. With frontend as root, [the nested configuration](frontend/vercel.json) builds dist. Remove conflicting dashboard output overrides. Both use [same-origin rewrites](https://vercel.com/docs/routing/rewrites) for /v1 requests to the existing HTTPS Render service and disable API caching. No secrets belong in frontend settings.
+
+Before public use, verify the Render domain belongs to this backend, confirm plan eligibility, HTTPS, bearer forwarding, unauthenticated rejection and cache behavior. Set CORS_ORIGINS to the exact approved HTTPS frontend origin for direct browser requests. Keep staging DB credentials on the server only and follow [hosted verification](HOSTED_VERIFICATION.md). Benchmark memory and latency on approved artifacts before enabling inference. Keep training on Kaggle. [Sleeping Render services](https://render.com/docs/free) cannot guarantee callbacks or scheduled jobs. Leave n8n and sending disabled until a persistent runtime and consent checks are approved.

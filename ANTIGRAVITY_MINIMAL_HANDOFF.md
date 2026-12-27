@@ -1,5 +1,7 @@
-# Upstox live preflight
+# Antigravity · authorized read-only preflight
 
-1. Add the approved read-only `UPSTOX_ANALYTICS_TOKEN` to the protected backend environment after account activation and licensing approval.
-2. Run the live preflight with a verified listing. Check authenticated `GET /v1/securities/{isin}/quote?exchange=NSE` and `GET /v1/securities/{isin}/candles?source=upstox&exchange=NSE&interval=1D&start=YYYY-MM-DD&end=YYYY-MM-DD&limit=60` for completed sessions. Verify the instrument match, provider, timestamps, freshness and nonempty OHLCV. DEMO, stale or abstained results cannot validate access.
-3. Report token status, provider status and quote/candle results without credentials or raw records.
+1. Confirm the account, data rights and connectivity test are approved. Set only UPSTOX_ANALYTICS_TOKEN via the backend secret manager. Never print it.
+2. From backend with the existing Python environment, during an active session, run `python -m app.workers.provider_preflight --approved-read-only`. The command matches INE002A01018 on NSE and BSE, checks a delayed quote no older than five minutes and verifies completed daily candles from the last fortnight. It stops at the first failure.
+3. Report both PASS lines or the exact stage and sanitized error. A stale market or denied entitlement is a blocker. Do not bypass it.
+
+No jobs are enabled and nothing is persisted. Backfill and prediction release remain separate because an analytics token cannot certify calendar, adjustments, rights or model quality.

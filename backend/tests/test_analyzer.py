@@ -104,7 +104,7 @@ def test_disclosure_alignment():
     db = MagicMock()
     query = MagicMock()
     query.fetchall.side_effect = [
-        [(key, "TEST", bar(101), bar(100))],
+        [(key, "TEST", bar(101), bar(100)), ("peer", "SECOND", bar(103), bar(100))],
         [
             (
                 "action",
@@ -122,9 +122,16 @@ def test_disclosure_alignment():
             ),
         ],
     ]
-    db.execute.side_effect = [None, [(day,), (prior,)], query, query]
+    db.execute.side_effect = [
+        None,
+        [(day,), (prior,)],
+        query,
+        MagicMock(fetchall=lambda: [(key, "Tech"), ("peer", "Tech")]),
+        query,
+    ]
     with patch.object(analyzer.coverage, "connection") as conn:
         conn.return_value.__enter__.return_value = db
         data = analyzer.pulse(req, key, "NSE")
+    assert data["sector"]["change"] == pytest.approx(0.02)
     assert len(data["calendar"]) == 2 and len(data["notices"]) == 1
     assert data["selected"]["change"] == pytest.approx(0.01)
