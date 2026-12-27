@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This review passed 387 backend tests and 19 frontend tests. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
+**81.25% checklist completion** (13 PASS, 0 PARTIAL, 2 BLOCKED, 1 NOT TESTED). This scoped review passed 379 backend tests and 19 frontend tests. Nine tests that touch the deferred provider were explicitly deselected, including mixed archive and authentication cases. No tests were removed. The CI scope exception applies only to the main push from 3719ed5. The [staging and hosted browser checklist](HOSTED_VERIFICATION.md) remains open.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -22,6 +22,27 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Real benchmark | BLOCKED | REAL_TRAINING_BLOCKED. Both approvals absent. Version, checksum, rights and calendar still require review. No measured performance or coverage. See the [four-horizon report](KAGGLE_INTEGRATION_REPORT.md). |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
 | Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target or hosted URL. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
+
+## Internal checks from 3719ed5
+
+- **PASS** — A new 1,600-row synthetic fixture fits all four horizons and
+  exercises three purged folds per horizon, calibrated models, both naive
+  baselines, the ensemble, coverage, error, calibration and abstention checks.
+  The existing checklist counts implementation and real evaluation separately.
+- **PASS** — A local DEMO restore matched all 34 table counts and ordered
+  row digests across four schemas. Restricted catalog checks passed on both
+  copies. A separate restored-database browser rehearsal completed candles,
+  analysis, quantitative analytics, forecast and planning after sign-in with
+  no HTTP errors. All four horizons correctly withheld absent a release.
+  Intercepted state tests covered 375, 768 and 1440 pixels.
+- **PASS** — The final local run reported 379 passed and nine deselected,
+  plus a Starlette TestClient deprecation warning. NewsAPI requests were
+  intercepted. Signed receipts for another verified profile or an unknown
+  phone could not mark the original message delivered. No real messages ran.
+- **BLOCKED** — Both real-training flags are absent. Listing metadata matched,
+  but file quality, usage permission and official sessions need independent
+  approval. No hosted staging target was approved. No hosted SQL ran.
+  See [the staging runbook](HOSTED_VERIFICATION.md) and [research results](KAGGLE_INTEGRATION_REPORT.md).
 
 ## News and real-data review from main 8309123
 

@@ -156,11 +156,14 @@ def test_database(monkeypatch):
         assert not db.execute(
             "select has_column_privilege('marketprism_api','marketprism.notification_profiles','phone_e164','SELECT')"
         ).fetchone()[0]
-    from app.workers.verify_staging import verify_catalog
+    from app.workers.verify_staging import verify_catalog, verify_staging_login
 
     with restricted(url) as probe:
         probe.execute("set transaction read only")
         verify_catalog(probe)
+        # Switching a local owner to the API group cannot qualify as staging.
+        with pytest.raises(ValueError, match="Unsafe staging session"):
+            verify_staging_login(probe)
     with connect(url) as owner:
         owner.execute(
             "grant update on marketprism.demo_predictions to marketprism_worker"
@@ -180,6 +183,10 @@ def test_database(monkeypatch):
             verify_catalog(owner)
         owner.rollback()
     for change, reason in [
+        (
+            "alter policy own_watchlist on marketprism.watchlists to marketprism_worker",
+            "isolation policy",
+        ),
         ("grant marketprism_api to marketprism_worker", "Excess runtime"),
         ("grant create on schema marketprism to marketprism_api", "Excess runtime"),
         (

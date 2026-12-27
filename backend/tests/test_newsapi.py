@@ -1,5 +1,6 @@
 """No external requests or real credentials."""
 
+import os
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex
 
@@ -99,6 +100,8 @@ def provider(monkeypatch):
 
 def test_cache_retry_redaction(provider, caplog, monkeypatch):
     adapter, calls, queue = provider
+    caplog.set_level("DEBUG")
+    secret = os.environ["NEWS_API_KEY"]
     queue.extend(["timeout", 200, 503, 503])
     articles, status = adapter.fetch("Fixture")
     assert status == "fetched" and len(articles) == 1
@@ -107,6 +110,7 @@ def test_cache_retry_redaction(provider, caplog, monkeypatch):
     adapter.cache["Fixture"] = (0, articles)
     assert adapter.fetch("Fixture") == ([], "unavailable")
     assert len(calls) == 4 and "private failure" not in caplog.text
+    assert secret not in caplog.text and secret not in repr(articles)
     monkeypatch.delenv("NEWS_API_KEY")
     assert adapter.fetch("Fixture") == ([], "disabled")
 

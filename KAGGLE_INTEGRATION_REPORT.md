@@ -1,5 +1,28 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Internal validation from 3719ed5
+
+**REAL_TRAINING_BLOCKED** — Both protected approvals were absent. The private
+job stopped at its authorization gate. Anonymous metadata checks matched the
+two public listing versions and license labels below. No real dataset, source
+file checksum, point-in-time lineage or official exchange calendar was approved
+or verified. No real-data download, cloud run or promotion occurred.
+
+The local regression `test_purged_comparison_all_horizons_on_synthetic_history`
+uses 1,600 deterministic synthetic observations. The test enables the flags
+only inside the synthetic fixture. All four horizons fit, with three
+chronologically purged refits each. Two naive baselines, logistic regression,
+random forest, XGBoost, LightGBM and the diagnostic ensemble were available.
+The test checks Brier and calibration bounds, MAE versus RMSE, interval
+coverage and width, underlying series drawdown and horizon abstention. It
+requires withholding 20D and 60D for insufficient independent evidence.
+This simulation establishes software behavior only.
+
+For each of 1D, 5D, 20D and 60D, real accuracy, precision, recall, F1, MAE,
+RMSE, Brier, ECE, MCE, interval coverage and width, abstention and drawdown
+remain **NOT MEASURED**. The horizon abstention fraction is distinct from a
+time-series abstention rate. Drawdown refers to the asset path.
+
 ## Real-data gate review from main 8309123
 
 **REAL_TRAINING_BLOCKED** — Neither `ALLOW_REAL_MARKET_TRAINING=true`

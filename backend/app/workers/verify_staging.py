@@ -96,6 +96,31 @@ def verify_quant_ledger(db):
             raise ValueError("Quant ledger integrity drift")
 
 
+def verify_staging_login(db):
+    """A privileged login can SET ROLE too. Check the original staging identity."""
+    if not db.execute("""
+        select current_setting('transaction_read_only') = 'on'
+        and current_user = 'marketprism_api'
+        and exists (select from pg_stat_ssl where pid=pg_backend_pid() and ssl)
+        and exists (
+            select from pg_roles u
+            where u.rolname=session_user and u.rolcanlogin
+              and not (u.rolsuper or u.rolbypassrls or u.rolcreaterole
+                       or u.rolcreatedb or u.rolreplication)
+              and pg_has_role(u.oid,'marketprism_api','MEMBER')
+              and not exists (
+                  select from pg_roles r where r.oid<>u.oid
+                  and r.rolname<>'marketprism_api'
+                  and pg_has_role(u.oid,r.oid,'MEMBER'))
+              and not exists (
+                  select from pg_namespace n
+                  where n.nspname in ('marketprism','marketprism_quant','marketprism_coverage','marketprism_funds')
+                  and (n.nspowner=u.oid or has_schema_privilege(u.oid,n.oid,'CREATE')))
+        )
+    """).fetchone()[0]:
+        raise ValueError("Unsafe staging session")
+
+
 def verify_catalog(db):
     from app.db.store import verify
 
@@ -131,8 +156,8 @@ def verify_catalog(db):
           and c.relkind in ('r','p') and (
             not c.relrowsecurity or
             (r.rolname in ('anon','authenticated') and
-              (has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
-               or has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE'))) or
+              (has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               or has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) or
             (r.rolname in ('marketprism_api','marketprism_worker')
               and c.relname in ('forecasts','forecast_outcomes','demo_predictions','demo_results',
                   'audit_events','delivery_events','notification_receipts','registry','outcomes','releases')
@@ -154,7 +179,10 @@ def verify_catalog(db):
         required["kapso_events"] = "own_kapso_events"
     policies = db.execute(
         """
-        select c.relname,p.polname,p.polcmd,pg_get_expr(p.polqual,c.oid),pg_get_expr(p.polwithcheck,c.oid)
+        select c.relname,p.polname,p.polcmd,pg_get_expr(p.polqual,c.oid),pg_get_expr(p.polwithcheck,c.oid),
+            p.polpermissive and p.polroles = case when c.relname='kapso_events'
+                then array[(select oid from pg_roles where rolname='marketprism_sandbox')]
+                else array[0::oid] end
         from pg_class c join pg_policy p on p.polrelid=c.oid
         where c.relnamespace='marketprism'::regnamespace and c.relforcerowsecurity
         and c.relname::text=any(%s)
@@ -164,7 +192,7 @@ def verify_catalog(db):
     # Fail closed on policy rewrites, including same-name USING(true).
     own = "(user_id = (NULLIF(current_setting('marketprism.uid'::text, true), ''::text))::uuid)"
     if set(policies) != {
-        (table, name, "*", own, own) for table, name in required.items()
+        (table, name, "*", own, own, True) for table, name in required.items()
     }:
         raise ValueError("Missing or unexpected isolation policy")
     if not db.execute("""
@@ -191,6 +219,7 @@ def main() -> int:
 
         with connection() as db:
             db.execute("set transaction read only")
+            verify_staging_login(db)
             verify_catalog(db)
     except Exception:
         print("STAGING_CHECK_FAILED")

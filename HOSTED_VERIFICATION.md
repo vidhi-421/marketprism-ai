@@ -1,5 +1,24 @@
 # Staging verification and release record
 
+## Restricted session checks
+
+The staging verifier now checks the database session login as well as the
+effective API role. It requires a read-only transaction, TLS visible in
+`pg_stat_ssl`, a non-privileged login with only API membership and no CREATE
+on the four application schemas. Use the direct staging endpoint if a pooler
+cannot preserve these guarantees. Do not relax the checks for a pooled login.
+Policy role targets and permissive mode are checked along with expressions.
+Local negative probes rejected an owner switching roles and a retargeted
+watchlist policy. A successful hosted login remains untested.
+
+For recovery, use the [manual runbook](backend/DATABASE.md#manual-recovery-checklist).
+On disposable loopback DEMO copies named `prism_test` and `restored`, the
+migration workflow runs `PYTHONPATH=. python tests/verify_demo_restore.py`
+from backend. It compares per-table counts and ordered row digests, then
+checks the catalog under the restricted API role on each copy. This helper
+does not migrate or restore databases. Never aim it at staging or production.
+Record recovery time, archive age and operator sign-off independently.
+
 **HOSTED_VERIFICATION_BLOCKED** for this review. No separately approved staging project, API origin or hosted dashboard URL was supplied. No hosted database was queried. Earlier hosted results in deployment notes are historical.
 
 ## Before connecting

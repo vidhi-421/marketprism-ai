@@ -1,5 +1,17 @@
 # Research Implementation Matrix (Traceability)
 
+## Validation update from 3719ed5
+
+| Component | Evidence | Limit |
+|---|---|---|
+| Purged daily benchmark | `backend/tests/test_kaggle_research.py` exercises 1D, 5D, 20D and 60D on 1,600 generated rows and checks label separation across three folds per horizon | Synthetic only |
+| Calibration and uncertainty | Holdout comparisons include Brier, ECE/MCE, error and width checks, split and weighted conformal intervals and delayed adaptive coverage | No empirical coverage claim on real markets |
+| Abstention | Independent history gates withhold 20D and 60D on this fixture. The authenticated dashboard with an empty release history withheld every horizon | No real model promoted |
+| News | `backend/tests/test_newsapi.py` checks time ordering, freshness, deduplication, throttling, cache and redacted failure handling | Explanatory only, no predictive benefit measured |
+
+See [Kaggle verification](../../KAGGLE_INTEGRATION_REPORT.md) for source and
+authorization limits. Earlier milestone counts below are historical.
+
 **Purpose:** connect research paper → technique → formula → algorithm → dataset → implementation spec → numerical test → acceptance criteria. Verify completeness: every paper accounted for, every essential equation documented, every algorithm specified, every technique tested, every pipeline stage with acceptance criteria, every limitation disclosed, every deferred technique justified.
 
 ---

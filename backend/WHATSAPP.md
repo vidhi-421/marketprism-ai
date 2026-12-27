@@ -1,6 +1,16 @@
 # Local WhatsApp sandbox
 
-## Verification status
+## Local verification from 3719ed5
+
+Mocked sender and PostgreSQL tests covered signed events, duplicate reservations,
+daily caps, opt-out, user-scoped reads and redacted logs. The new negative cases
+use a correctly signed receipt naming a different verified user or an unknown
+number. Neither could acknowledge the first user's message. A matching test
+receipt was recorded once despite duplicate delivery and a late sent event.
+This tests ownership matching with fixtures only. Actual phone ownership and
+consent remain unverified. No external message or n8n delivery was attempted.
+
+## Earlier provider verification
 
 Read-only provider checks confirmed the configured number matches a Kapso
 sandbox and exactly one inactive v2 webhook covers the five requested events.

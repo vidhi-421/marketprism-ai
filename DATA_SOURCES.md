@@ -1,5 +1,20 @@
 # MarketPrism AI — Official Data Sources & Licensing Matrix
 
+## Internal verification from 3719ed5
+
+Public metadata matched [equity panel v3](https://www.kaggle.com/datasets/timontunes/nse-india-adjusted-equity-panel)
+(CC BY-NC 4.0 label) and [index series v7](https://www.kaggle.com/datasets/sudalairajkumar/nifty-indices-dataset)
+(CC BY-SA 4.0 label). The descriptions reference upstream data. Neither a
+listing nor its label establishes authorization to train or redistribute.
+Pin each authorized file's SHA-256 and reconcile it with an independently
+approved session list and action history. No file was acquired. The table
+below is a prior inventory, not fresh verification of provider terms.
+
+NewsAPI was tested through intercepted responses only. Publication, receipt
+and forecast cutoff order matter. Archive replays never fetch fresh headlines.
+The seven-day window is evaluated before deduplication. The lexicon score is
+explanatory only and excluded from the model and promotion path.
+
 Updated: 2026-12-24 · Phase 4 research (no scraping or paid purchases performed).
 
 > **Important distinction**: Personal or academic individual research access is **not** equivalent to commercial startup redistribution or public SaaS display rights. MarketPrism AI blocks automated ingestion unless the operator explicitly authorizes permitted files (`QUANT_IMPORT_AUTHORIZED=true` / `FUND_IMPORT_AUTHORIZED=true`).

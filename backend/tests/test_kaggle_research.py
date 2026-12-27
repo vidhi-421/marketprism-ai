@@ -373,3 +373,41 @@ def test_unknown_publication_time_cannot_precede_intraday_cutoff(field):
         audit(df)
     df[field] = "2020-01-01T10:30:00Z"
     assert audit(df)[1]["status"] == "PASS"
+
+
+def test_purged_comparison_all_horizons_on_synthetic_history(monkeypatch):
+    """Exercise even the 60D fit without approving a dataset or submitting a job."""
+    from app.services.quant import BASE, models
+
+    groups, audit_result = audit(data(1600))
+    assert audit_result["status"] == "PASS"
+    for flag in FLAGS:
+        monkeypatch.setenv(flag, "true")
+    result = benchmark(groups["TEST"])
+    assert set(result["horizons"]) == {"1D", "5D", "20D", "60D"}
+    assert (
+        result["abstention_rate"]
+        == sum(r["abstained"] for r in result["horizons"].values()) / 4
+    )
+    for label, report in result["horizons"].items():
+        h = int(label[:-1])
+        assert set(report["holdout"]) == set(BASE) | set(models()) | {"ensemble"}
+        assert len(report["walk_forward"]) == 3
+        for fold in report["walk_forward"]:
+            assert fold["train_end"] + h < fold["probability_start"]
+            assert fold["probability_end"] + h < fold["cal_start"]
+            assert fold["cal_end"] + h < fold["test_start"]
+        for metrics in report["holdout"].values():
+            assert 0 <= metrics["brier"] <= 1
+            assert 0 <= metrics["ece"] <= metrics["mce"] + 1e-12 <= 1 + 1e-12
+            assert 0 <= metrics["mae"] <= metrics["rmse"] + 1e-12
+            assert 0 <= metrics["coverage"] <= 1 and metrics["width"] >= 0
+        assert -1 < report["holdout_asset_max_drawdown"] <= 0
+        for name in ("split", "weighted", "aci"):
+            interval = report["intervals"][name]
+            assert 0 <= interval["coverage"] <= 1 and interval["width"] > 0
+        if h in (20, 60):
+            assert (
+                report["abstained"] and "missing_evidence_history" in report["reasons"]
+            )
+            assert "probability_up" not in report

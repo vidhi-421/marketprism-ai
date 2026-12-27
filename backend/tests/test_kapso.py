@@ -243,6 +243,22 @@ def test_sandbox_ledger_and_revocation(intercepted, monkeypatch, caplog):
             assert not db.execute(
                 "select user_id from marketprism.kapso_events"
             ).fetchall()
+            # A valid signature for a different verified phone must not
+            # acknowledge a message issued to the first user.
+            for wrong in (PHONE[1:-1] + "2", PHONE[1:-1] + "3"):
+                body, sig = signed(
+                    {
+                        "statuses": [
+                            {
+                                "id": "wamid.test",
+                                "recipient_id": wrong,
+                                "status": "delivered",
+                            }
+                        ]
+                    }
+                )
+                sandbox.receive(kapso.normalize(body, sig))
+                assert sandbox.status(a, event)["status"] == "accepted"
             for state in ("delivered", "sent", "delivered"):
                 body, sig = signed(
                     {
