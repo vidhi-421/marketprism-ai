@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters import exchanges, upstox
-from app.db.store import local_demo
+from app.db.store import local_demo, migrate
 from app.main import app
 from app.services import coverage
 from app.workers import research
@@ -49,6 +49,7 @@ def test_archive(monkeypatch, tmp_path):
     if not local_demo():
         pytest.fail("Use a local disposable cluster")
     with psycopg.connect(url) as db:
+        migrate(db)
         if not db.execute(
             "select 1 from pg_roles where rolname='marketprism_api'"
         ).fetchone():

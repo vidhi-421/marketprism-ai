@@ -13,7 +13,7 @@ import psycopg
 import pytest
 
 from app.adapters import nse_files as files
-from app.db.store import local_demo
+from app.db.store import local_demo, migrate
 from app.workers import nse
 
 DAY = date(2025, 1, 2)
@@ -133,6 +133,7 @@ def test_import_transaction(monkeypatch):
     monkeypatch.setenv("NSE_ARCHIVE_AUTHORIZED", "true")
     monkeypatch.setattr(files, "MIN_EQUITIES", 1)
     with psycopg.connect(url) as db:
+        migrate(db)
         if not db.execute(
             "select 1 from pg_roles where rolname='marketprism_api'"
         ).fetchone():
