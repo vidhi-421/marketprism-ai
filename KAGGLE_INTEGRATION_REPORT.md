@@ -1,5 +1,11 @@
 # MarketPrism AI — Kaggle Cloud Integration Report
 
+## Paired eight-stock follow-up
+
+Reused the completed private `vidhucode/marketprism-regime-transfer` results. No duplicate job or new dataset download. The [model evaluation](MODEL_EVALUATION.md) records panel and report hashes, split checks, matched metrics, volatility regimes, class support and failure reasons. These results supersede earlier unmeasured-status notes for the private close-only studies.
+
+The new comparison contains eight 1D pairs, seven 5D pairs and seven 20D pairs. No 60D pair qualified. The 5D accuracy increase from 58.08% to 59.05% coincided with worse Brier and calibration error. Balanced accuracy was 52.30%. Means here give each eligible series equal weight, unlike the original dashboard aggregation. None of the 44 paired artifacts was released. Retain them only in the private research workspace. The adjusted OHLCV and commercial paths remain blocked.
+
 ## Private close-only experiment after cb21fa6
 
 **RESEARCH_ONLY.** Private CPU job `vidhucode/marketprism-close-research` used the fingerprinted v3 panel and 815-session calendar below under the user's private research authorization. Both flags were true. Production, commercial use and redistribution remain excluded. No raw data or model files were downloaded. Older REAL_TRAINING_BLOCKED entries refer to prior runs and the full adjusted OHLCV path.
@@ -258,6 +264,6 @@ Full scoring lives in [DATASET_EVALUATION_MATRIX.md](./DATASET_EVALUATION_MATRIX
 
 ## Current benchmark stage
 
-The former loader prerequisite is implemented in [kaggle_job](backend/app/workers/kaggle_job.py). The earlier smoke results describe synthetic infrastructure only. The new stage is REAL_TRAINING_BLOCKED by default. No real coverage, accuracy, interval performance or abstention rate has been measured. Both candidate licenses remain RESEARCH_ONLY.
+The loader is implemented in [kaggle_job](backend/app/workers/kaggle_job.py). The earlier smoke results describe synthetic infrastructure only. New training is REAL_TRAINING_BLOCKED by default. Private close-only results above do not authorize commercial training or inference.
 
 The private worker records the operator-pinned version, verified input digest, validation status, security coverage and receipt time. Its local checkpoint records the resolved kernel reference, report digest, manifest and download time. The authenticated API exposes only research fields. The operator must protect the checkpoint directory from writes. Hashes detect corruption and do not authenticate a malicious writer. See the [operator guide](kaggle/README.md) and [approval checklist](DATASET_ACQUISITION_CHECKLIST.md).

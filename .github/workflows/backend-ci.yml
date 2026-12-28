@@ -77,11 +77,11 @@ jobs:
           python -c 'from app.db.store import health; assert health()=="connected"'
           set -o pipefail
           pg="${{ job.services.postgres.id }}"
-          for module in runtime_roles 009_notifications notification_access 010_kapso_sandbox coverage research nse intelligence releases funds; do
+          for module in runtime_roles adaption_budget 009_notifications notification_access 010_kapso_sandbox coverage research nse intelligence releases funds; do
             docker exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d prism_test -1 -f - < "app/db/$module.sql"
           done
           docker exec "$pg" createdb -U postgres restored
-          docker exec "$pg" pg_dump -U postgres -Fc -n marketprism -n marketprism_coverage -n marketprism_quant -n marketprism_funds prism_test |
+          docker exec "$pg" pg_dump -U postgres -Fc -n marketprism -n marketprism_coverage -n marketprism_quant -n marketprism_funds -n marketprism_budget prism_test |
             docker exec -i "$pg" pg_restore -U postgres --exit-on-error --no-owner -d restored
           PYTHONPATH=. python tests/verify_demo_restore.py
   docker:

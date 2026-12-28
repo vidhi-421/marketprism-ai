@@ -62,6 +62,12 @@ _choices: dict[bytes, tuple[float, str]] = {}
 _cache_lock = Lock()
 
 
+def hosted_budget():
+    return getenv("ADAPTION_BUDGET_DB") == "postgres" or bool(
+        getenv("RENDER_EXTERNAL_HOSTNAME")
+    )
+
+
 class AdaptionProvider:
     name = "Adaption"
 
@@ -74,6 +80,8 @@ class AdaptionProvider:
         ):
             model = getenv("ADAPTION_REASONING_MODEL", "").strip()
         key = getenv("ADAPTION_API_KEY", "").strip()
+        if hosted_budget() and model != "qwen4-35b-a3b":
+            raise ValueError
         if (
             getenv("ADAPTION_ENABLED", "").lower() != "true"
             or not key
@@ -108,6 +116,8 @@ class AdaptionProvider:
             try:
                 data = await request()
             except httpx.ConnectTimeout:
+                if hosted_budget():
+                    raise
                 # Only retry a failed connection, never an ambiguous submitted request.
                 await asyncio.sleep(0.1)
                 data = await request()
@@ -179,7 +189,10 @@ async def choose(prompt: str, status: str) -> tuple[str, str]:
         and getenv("ADAPTION_MODEL", "").strip()
     ):
         providers.append(AdaptionProvider())
-    if getenv("EXPLANATION_LOCAL_ENABLED", "true").lower() == "true":
+    if (
+        not hosted_budget()
+        and getenv("EXPLANATION_LOCAL_ENABLED", "true").lower() == "true"
+    ):
         providers.append(OllamaProvider())
     providers.append(SafeFallbackProvider())
     for provider in providers:

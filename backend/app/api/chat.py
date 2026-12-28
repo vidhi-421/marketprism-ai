@@ -22,7 +22,7 @@ from app.config import EVENT
 from app.db.store import connection
 from app.services.briefing import draft
 from app.services.chat import IST, render
-from app.services.explanations import explain
+from app.services.explanations import explain, hosted_budget, unavailable
 
 router = APIRouter()
 NOTICE = "Current-day data may be delayed by 1–3 minutes."
@@ -237,7 +237,11 @@ async def research(request: Request, item: Question):
             if note and note.provider == "Fallback":
                 note = None
         except (TimeoutError, ValueError):
-            note = None
+            note = (
+                unavailable()
+                if hosted_budget() and request.query_params.get("explain") == "true"
+                else None
+            )
     elif not ctx and enabled and code == 200:
         note = await explain(
             request,

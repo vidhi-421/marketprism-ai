@@ -59,6 +59,30 @@ def validate_environment():
         not getenv("DATABASE_URL") or not json.loads(getenv("PRIVATE_USERS", "{}"))
     ):
         raise ValueError("Production requires database and private users")
+    if getenv("RENDER_EXTERNAL_HOSTNAME") == "marketprism-ai.onrender.com" and getenv(
+        "DATABASE_URL"
+    ):
+        from psycopg.conninfo import conninfo_to_dict
+
+        from app.db.target import target
+
+        ref = "jfqtnyhptkoltrywiqvo"
+        try:
+            params = conninfo_to_dict(getenv("DATABASE_URL", ""))
+            safe = (
+                getenv("APP_ENV") == "production"
+                and getenv("SUPABASE_URL", "").rstrip("/")
+                == f"https://{ref}.supabase.co"
+                and target() == "supabase"
+                and params.get("user") == "marketprism_render." + ref
+                and params.get("host", "").endswith(".pooler.supabase.com")
+                and params.get("dbname") == "postgres"
+                and not params.get("options")
+            )
+        except Exception:
+            safe = False
+        if not safe:
+            raise ValueError("Restricted Render configuration required")
 
 
 validate_environment()

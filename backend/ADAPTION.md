@@ -22,4 +22,8 @@ The selector permits 4,096 UTF-8 prompt bytes, 256 generated tokens and a 64 KiB
 
 ## Credit control
 
+On Render, select `postgres` as the budget database. The hosted profile accepts only `qwen4-35b-a3b` and pre-reserves one credit for each uncached request, capped at ten per UTC day and 100 lifetime. A transaction lock serializes reservations. Unique bounded slots and append-only grants enforce both ceilings across replicas. The hosted path does not retry or substitute local wording. It returns an UNAVAILABLE explanation when selection fails. Verified backend values remain independent. Only authenticated, requested, dated stock, forecast, news, comparison and risk explanations qualify. DEMO, hypothetical, stale and abstained evidence cannot trigger a hosted request.
+
+### Local SQLite profile
+
 Before remote use, verify the current tariff and reserve a conservative maximum per attempt across both models and all allowed tokens. Each HTTP attempt commits its reservation in SQLite before sending. Failed attempts stay counted. Inspect daily UTC totals with `SELECT day, attempts, units FROM reservations ORDER BY day`. The ledger records reservations, not provider invoices. Missing settings, exhausted limits or ledger errors prevent the HTTP attempt. Avoid ephemeral or independently replicated ledgers. The categorical selector can receive the detail setting and flags for mixed tone or an interval crossing zero. No [Adaptive Data](https://docs.adaptionlabs.ai/adaptive-data/overview/) or [AutoScientist](https://docs.adaptionlabs.ai/autoscientist/overview) jobs were launched. These require separate rights, evaluation and spending approval.

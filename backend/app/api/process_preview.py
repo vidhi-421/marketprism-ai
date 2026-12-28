@@ -7,13 +7,13 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.adapters.exchanges import IST
-from app.adapters.whatsapp import CATEGORY_TEMPLATES
+from app.adapters.whatsapp import CATEGORY_TEMPLATES, MockWhatsAppTransport
 from app.api import analyzer, desk, desk_chat, private
 from app.db.store import connection
 from app.models.bar import Exchange
 from app.services import sandbox
 from app.services.coverage import require
-from app.services.notifications import SharedEvent, blocked_reason
+from app.services.notifications import SharedEvent, blocked_reason, fan_out_event
 from app.services.quant import digest
 
 
@@ -131,12 +131,24 @@ def compose(request, spec: Preview, now, hi):
 
 
 def preview(request: Request, spec: Preview):
+    return _process(request, spec, record=False)
+
+
+def process_mock(request: Request, spec: Preview):
+    """Local rehearsal only. Never select a configured external transport."""
+    return _process(request, spec, record=True)
+
+
+def _process(request, spec, *, record):
     require(request)
     sandbox._require_local()
     uid = request.state.uid
     now = datetime.now(IST)
     flags = dict(
-        delivery_enabled=False, whatsapp_enabled=False, sent=False, mode="preview"
+        delivery_enabled=False,
+        whatsapp_enabled=False,
+        sent=False,
+        mode="mock" if record else "preview",
     )
     with connection() as db:
         sandbox._scope(db, uid)
@@ -167,6 +179,8 @@ def preview(request: Request, spec: Preview):
     reason = blocked_reason(pref, event, now, used)
     if reason:
         return dict(**flags, status=reason)
+    if record:
+        return dict(**flags, **_record_mock(request, event, pref))
     return dict(
         **flags,
         status="preview_only",
@@ -176,3 +190,41 @@ def preview(request: Request, spec: Preview):
         body=body,
         idempotency_key=digest([uid, key]),
     )
+
+
+def _record_mock(request, event, original):
+    # Composition can take time. Lock and recheck consent, scope and cap before
+    # committing the mock result. No external side effects within this transaction.
+    uid = request.state.uid
+    key = digest([uid, event.event_id])
+    with connection() as db:
+        sandbox._scope(db, uid)
+        current = sandbox._profile(db, uid)
+        if (current.language, current.phone_e164) != (
+            original.language,
+            original.phone_e164,
+        ):
+            return dict(status="recipient_changed")
+        if event.isin:
+            current.watchlist_isins = private.watchlist(request)["items"]
+            if event.isin not in current.watchlist_isins:
+                return dict(status="skipped_watchlist")
+        now = datetime.now(IST)
+        reason = blocked_reason(
+            current, event, now, sandbox._used(db, uid, key, now.date())
+        )
+        if reason:
+            return dict(status=reason)
+        if not sandbox._record(db, uid, key, "reserved"):
+            return dict(status="duplicate", idempotency_key=key)
+        result = fan_out_event(
+            event, [current], MockWhatsAppTransport(), set(), now=now
+        )[0]
+        state = "mock_sent" if result["status"] == "mock_sent" else "failed"
+        sandbox._record(db, uid, key, state)
+        return dict(
+            status=state,
+            idempotency_key=key,
+            template=event.template,
+            language=current.language,
+        )

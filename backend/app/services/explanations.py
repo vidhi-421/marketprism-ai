@@ -6,7 +6,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from app.adapters.explanations import NOTICE, choose
+from app.adapters.explanations import NOTICE, choose, hosted_budget
 
 # Wording is paired so toggling language never changes the selected meaning.
 COPY = {
@@ -128,6 +128,15 @@ class Note(BaseModel):
     disclaimer: str = NOTICE
 
 
+def unavailable():
+    return Note(
+        provider="UNAVAILABLE",
+        english="Verified explanation unavailable.",
+        hinglish="Verified explanation abhi available nahi hai.",
+        abstained=True,
+    )
+
+
 async def explain(request, topic, data) -> Note | None:
     if (
         not getattr(request.state, "uid", None)
@@ -139,6 +148,14 @@ async def explain(request, topic, data) -> Note | None:
         return None
     abstained = bool(data.get("abstained")) or status == "UNAVAILABLE"
     stamp = data.get("source_timestamp")
+    if hosted_budget() and (
+        abstained
+        or status
+        not in {"HISTORICAL", "LIVE", "DELAYED", "NSE_DELAYED", "RESEARCH_ONLY"}
+        or topic not in {"stock", "risk", "forecast", "comparison", "news"}
+        or not isinstance(stamp, date)
+    ):
+        return unavailable()
     subject = "abstained" if abstained else topic
     plain, context = COPY[subject]
     provider, choice = "Fallback", "abstain"
@@ -170,6 +187,8 @@ async def explain(request, topic, data) -> Note | None:
                 tone = evidence["tone"]
                 facts["mixed_tone"] = bool(tone["positive"] and tone["negative"])
         provider, choice = await choose(json.dumps(facts, ensure_ascii=False), status)
+    if hosted_budget() and choice == "abstain":
+        return unavailable()
     english, hinglish = {
         "plain": plain,
         "context": context,

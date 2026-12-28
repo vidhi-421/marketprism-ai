@@ -23,9 +23,9 @@ def inventory(name):
             select schemaname,tablename from pg_tables
             where schemaname::text=any(%s) order by 1,2
         """,
-            (list(SCHEMAS),),
+            ([*SCHEMAS, "marketprism_budget"],),
         ).fetchall()
-        if {s for s, _ in tables} != set(SCHEMAS):
+        if {s for s, _ in tables} != {*SCHEMAS, "marketprism_budget"}:
             raise ValueError("Incomplete schema inventory")
         for schema, table in tables:
             # Stable row ordering, including relations without a common key shape.

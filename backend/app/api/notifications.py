@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.adapters import kapso
 from app.api.private import audit, revoke_notifications
-from app.api.process_preview import preview
+from app.api.process_preview import preview, process_mock
 from app.api.routes import reply
 from app.db.store import connection
 from app.services import sandbox
@@ -26,6 +26,7 @@ from app.services.notifications import (
 
 router = APIRouter(prefix="/v1/notifications")
 router.add_api_route("/preview", preview, methods=["POST"])
+router.add_api_route("/process/mock", process_mock, methods=["POST"])
 
 
 class PreferenceUpdate(BaseModel, extra="forbid"):

@@ -1,5 +1,15 @@
 Build with `docker build -t prism backend` and run `docker run --rm -p 127.0.0.1:8000:8000 prism`. Verify /ready locally. Keep private pending licensing, regulatory review, access controls, model validation and backup restore tests.
 
+## Existing Render service and private cutover
+
+Keep the existing Vercel proxy and exact allowed origin. Use the current Render Docker service on main. The private pilot uses a distinct NOINHERIT login named `marketprism_render` with membership only in `marketprism_api`. The dedicated project already has this login and the optional [credit ledger](backend/app/db/adaption_budget.sql). Do not rerun DDL or seed the database.
+
+1. Install the verified PostgreSQL CA as the Render secret file `root.crt`. Set `PGSSLROOTCERT=/etc/secrets/root.crt`. Use the restricted session-pooler URI on port 5432, matching `SUPABASE_URL`, `APP_ENV=production` and the protected `PRIVATE_USERS` JSON map of UUIDs to bearer digests. Keep the bearer itself out of Render, Git, logs and frontend builds. Never use the owner URI. Apply all settings together.
+2. Start with `ADAPTION_ENABLED=false`. Set the protected key, `ADAPTION_MODEL=qwen4-35b-a3b`, `ADAPTION_BUDGET_DB=postgres`, `ADAPTION_REQUEST_UNITS=1`, `ADAPTION_DAILY_UNITS=10`, `ADAPTION_TOTAL_UNITS=100` and `EXPLANATION_LOCAL_ENABLED=false`. No secondary model. Do not attach a paid disk.
+3. After deploy, check HTTPS health and readiness through Vercel and Render. Require `database=connected`. DEMO describes fixture provenance even when persistent. Confirm the anonymous private watchlist fails with 401 and the pilot gets 200 on watchlist, preferences and database monitoring. Never paste a bearer into a URL. The forecast API must abstain absent a qualified release.
+4. Verify ledger access and remaining caps before setting `ADAPTION_ENABLED=true`. Each attempted hosted selection reserves one whole credit, conservatively, regardless of actual token price. Use the [provider guide](backend/ADAPTION.md). Disable the flag on errors. The operator must reconcile provider spend before resuming after any restore.
+5. Include schema `marketprism_budget` in backups. Restore into a separate isolated database. Compare all reservation slots, verify permissions and reconcile later attempts before re-enabling. Never erase the ledger or fall back to ephemeral budget storage. If acceptance fails, keep inference disabled and restore the last known working configuration without rolling back user data.
+
 ## Local PostgreSQL
 Use a local shell or secret manager to set POSTGRES_PASSWORD set to a fresh URL-safe random value and DATABASE_URL set to a PostgreSQL URI using that value, user postgres, host postgres, port 5432 and database prism. Never commit these settings. Credentials for this isolated local profile are unsuitable for hosted environments.
 

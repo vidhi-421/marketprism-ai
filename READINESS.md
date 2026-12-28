@@ -1,6 +1,6 @@
 # MarketPrism verification matrix
 
-**13 of 16 checks passed, one partial, one blocked and one not tested.** After cb21fa6 the final local regression passed 442 backend tests including isolated PostgreSQL and 25 frontend tests. The production build, three intercepted browser widths, 12 inactive workflow checks, Ruff and application type checks passed. Recovery evidence below comes from the prior rehearsal.
+**13 of 16 checks passed, two partial, one blocked.** The runtime verification after 7f556ff passed 445 backend tests locally with 11 database-dependent skips. A further targeted deployment and limit check including the new Render startup guard passed 15 tests with one database skip. Ruff, formatting and all 12 inactive workflow checks passed. The prior local rehearsal covered 25 frontend tests, the production build, three intercepted browser widths and recovery. See the commit's Actions results for the disposable PostgreSQL run.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.
 
@@ -19,9 +19,11 @@ These are 16 equally weighted engineering checks for this review. Only PASS coun
 | Notification safety | PASS | Mock caps, opt-out, category and watchlist scope, bounded transient retries, invalid receipt rejection, redacted preview logs and audited dry-run hooks |
 | Code quality | PASS | Backend Ruff, changed Python module types, frontend JavaScript types and staged secret scan |
 | Requested browser states with intercepted data | PASS | Loading, empty, error recovery, DEMO, stale, pending and research evidence, abstention reasons, model version and timestamps. All four horizons at 375, 768 and 1440 pixels. Hosted acceptance remains separate. |
-| Real benchmark | PARTIAL | [Private cloud study](KAGGLE_INTEGRATION_REPORT.md) completed 16 lagged raw-close experiments across four horizons. The authenticated research API and chat returned matching measured holdouts. No model passed. Full point-in-time OHLCV and serving remain blocked. |
+| Real benchmark | PARTIAL | [Paired study](MODEL_EVALUATION.md) verified 22 pairs and 44 artifact digests, separate from 16 earlier fits. Zero eligible releases. Historical vintages and serving rights remain unverified. |
 | Live provider and WhatsApp | BLOCKED | [Kapso](backend/WHATSAPP.md) mock, intercepted requests, signed receipts and isolated consent tests passed locally. No external send, activation or hosted webhook test. |
-| Hosted rollout and recovery | NOT TESTED | HOSTED_VERIFICATION_BLOCKED. No approved staging target. Render and Vercel acceptance pending. Only the verifier and backup rehearsal ran on disposable PostgreSQL. |
+| Hosted rollout and recovery | PARTIAL | Vercel proxy and Render CORS verified in DEMO. Local FastAPI with the new restricted Supabase login passed health, readiness on retry, migration, registry, authenticated watchlist and notification preference reads. Anonymous watchlist returned 401. All four INFY horizons abstained. Hosted Render secret entry, authenticated checks after cutover and a separate staging recovery drill remain pending. |
+
+The hosted credit ledger is installed and empty. There was no external inference, payment or message. The local mock process exercises the existing historical payloads, preferences, retry logic and deduplication ledger. Real delivery stays disabled.
 
 ## Analyzer delta from 7126294
 
