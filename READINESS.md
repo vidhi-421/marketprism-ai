@@ -1,5 +1,12 @@
 # MarketPrism verification matrix
 
+## Checkpoint c9d21d7
+
+- Backend regression: 450 passed, 11 skipped locally without disposable PostgreSQL. The [hosted CI run](https://github.com/vidhi-421/marketprism-ai/actions/runs/52316857059) still fails `test_archive`; its Docker job was skipped. Archive integration remains **PARTIAL**.
+- Frontend: 25 tests passed and the production build passed locally. [Frontend CI](https://github.com/vidhi-421/marketprism-ai/actions/runs/52316857026) passed.
+- Ruff, formatting and both workflow validation groups passed locally. Docker was unavailable locally.
+- Hosted archive persistence and production data rights remain **BLOCKED** pending verification and authorized source data. No new training or model promotion was performed.
+
 ## Production archive checkpoint
 
 The pending production build excludes replay by default. The browser fixture mode is supplied only by the intercepted test harness. Archive search, charts and indicators use imported records, and legacy forecast requests abstain when no verified release exists. The authenticated forecast endpoint remains the source for qualified releases.
