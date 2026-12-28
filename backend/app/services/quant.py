@@ -220,6 +220,19 @@ def fold_stable(fold):
     )
 
 
+def research_weights(y, vol):
+    # Preserve all labels. Balance only the estimator fit, never probability calibration.
+    scale = np.bincount(y, minlength=2)
+    if not scale.min():
+        raise ValueError("Single class")
+    regime = vol > np.median(vol)
+    weights = np.ones(len(y))
+    for mask in (y, regime.astype(int)):
+        counts = np.bincount(mask, minlength=2)
+        weights *= np.sqrt(len(y) / (2 * counts[mask]))
+    return weights / weights.mean()
+
+
 def experiment(
     x: np.ndarray,
     prices: np.ndarray,
@@ -228,6 +241,7 @@ def experiment(
     *,
     targets: np.ndarray | None = None,
     diagnostics=None,
+    research_balance: bool = False,
 ) -> tuple[dict, dict]:
     if (
         h not in HORIZONS
@@ -254,6 +268,25 @@ def experiment(
     scaler = StandardScaler().fit(x[train])
     z = np.asarray(scaler.transform(x))
     drift = max(abs(z[-30:].mean(axis=0)))
+
+    def fit(model, inputs, idx):
+        if not research_balance:
+            return model.fit(inputs[idx], up[idx])
+        weights = research_weights(up[idx], x[idx, names.index("volatility20")])
+        return model.fit(inputs[idx], up[idx], sample_weight=weights)
+
+    def calibrate(raw, idx):
+        if not research_balance:
+            return LogisticRegression(random_state=SEED).fit(raw[idx], up[idx])
+        # Centre neutral pseudo-observations on the calibration mean.
+        # Overlapping h-day labels supply fewer independent observations.
+        centre = np.full((2, 1), raw[idx].mean())
+        return LogisticRegression(random_state=SEED, C=4).fit(
+            np.vstack([raw[idx], centre]),
+            np.r_[up[idx], 0, 1],
+            sample_weight=np.r_[np.full(len(idx), 1 / h), 2.0, 2.0],
+        )
+
     candidates = models()
     probability = {
         "frequency": np.full(len(x), up[train].mean()),
@@ -262,13 +295,13 @@ def experiment(
     calibration = {}
     importance = {}
     for key, model in candidates.items():
-        model.fit(z[train], up[train])
+        fit(model, z, train)
         raw = (
             np.asarray(model.booster_.predict(z, num_threads=1)).reshape(-1, 1)
             if key == "lightgbm"
             else np.asarray(model.predict_proba(z))[:, 1:2]
         )
-        mapping = LogisticRegression(random_state=SEED).fit(raw[prob_cal], up[prob_cal])
+        mapping = calibrate(raw, prob_cal)
         calibration[key] = mapping
         probability[key] = mapping.predict_proba(raw)[:, 1]
         weights = (
@@ -310,7 +343,7 @@ def experiment(
     p = float(probability[best][-1])
     r = float(expected[best][-1])
     lo, hi = map(float, bounds[best] + r)
-    reasons = [] if targets is None else ["evaluation_only"]
+    reasons = [] if targets is None and not research_balance else ["evaluation_only"]
     for split in (validation_scores, holdout):
         reasons.extend(benchmark_failures(split, best))
     if len(test[::h]) < 30:
@@ -338,15 +371,13 @@ def experiment(
         transform = StandardScaler().fit(x[past])
         inputs = np.asarray(transform.transform(x[: int(block[-1]) + 1]))
         refit = models()[best]
-        refit.fit(inputs[past], up[past])
+        fit(refit, inputs, past)
         values = (
             np.asarray(refit.booster_.predict(inputs, num_threads=1)).reshape(-1, 1)
             if best == "lightgbm"
             else np.asarray(refit.predict_proba(inputs))[:, 1:2]
         )
-        scale = LogisticRegression(random_state=SEED).fit(
-            values[fold_cal], up[fold_cal]
-        )
+        scale = calibrate(values, fold_cal)
         prob = scale.predict_proba(values)[:, 1]
         avg_up = fmean(y[past][up[past] == 1])
         avg_down = fmean(y[past][up[past] == 0])

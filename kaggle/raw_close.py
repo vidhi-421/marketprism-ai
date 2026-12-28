@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,6 +42,39 @@ def design(close):
         ]
     )
     return x, prices[50:].copy()
+
+
+def regime_design(close):
+    x, prices = design(close)
+    w = np.lib.stride_tricks.sliding_window_view(np.asarray(close, float), 50)[:-1]
+    r = np.diff(np.log(w), axis=1)
+    recent = r[:, -20:]
+    sigma = r.std(axis=1, ddof=1).clip(1e-8)
+    short = recent[:, -5:].std(axis=1, ddof=1)
+    downside = np.sqrt(np.mean(np.minimum(recent, 0) ** 2, axis=1))
+    momentum = recent.sum(axis=1) / (sigma * np.sqrt(20))
+    trend = recent.sum(axis=1) / np.maximum(np.abs(recent).sum(axis=1), 1e-8)
+    names = NAMES + [
+        "vol_ratio",
+        "downside_ratio",
+        "normalized_momentum",
+        "trend_efficiency",
+        "reversal_regime",
+    ]
+    return (
+        names,
+        np.column_stack(
+            [
+                x,
+                short / sigma,
+                downside / sigma,
+                momentum,
+                trend,
+                x[:, 0] / sigma * (1 - np.abs(trend)),
+            ]
+        ),
+        prices,
+    )
 
 
 def runs(group, days):
@@ -83,15 +117,24 @@ def references(prices, start, end, h):
     }
 
 
-def train(segment, h, folder, key):
-    x, p = design(segment.CLOSE_RAW)
+def train(segment, h, folder, key, *, challenger=False):
+    if challenger:
+        names, x, p = regime_design(segment.CLOSE_RAW)
+    else:
+        names = NAMES
+        x, p = design(segment.CLOSE_RAW)
     stats, artifact = experiment(
         x,
         p,
-        NAMES,
+        names,
         h,
-        diagnostics=lambda *a: diagnostics(*a, width=0.2, raw_x=x, names=NAMES),
+        research_balance=challenger,
+        diagnostics=lambda *a: diagnostics(
+            *a, width=0.2, raw_x=x, names=names, shrink=challenger
+        ),
     )
+    if challenger:
+        stats["version"] = artifact["version"] = "lagged-regime-research-v1"
     a, b = stats["split_bounds"]["test"]
     path = p[a : b + h + 1]
     stats["asset_drawdown"] = float((path / np.maximum.accumulate(path) - 1).min())
@@ -123,7 +166,19 @@ def train(segment, h, folder, key):
     return stats
 
 
-def main(root, folder):
+TRANSFER = (
+    "HINDUNILVR",
+    "MARUTI",
+    "SUNPHARMA",
+    "AXISBANK",
+    "KOTAKBANK",
+    "TITAN",
+    "ASIANPAINT",
+    "NESTLEIND",
+)
+
+
+def main(root, folder, *, transfer=False):
     if not approved():
         raise PermissionError("REAL_TRAINING_BLOCKED")
     files = pinned_files(root)
@@ -150,7 +205,7 @@ def main(root, folder):
         "promoted": [],
         "series": {},
     }
-    for symbol in COHORT:
+    for symbol in TRANSFER if transfer else COHORT:
         g = frame[frame.SYMBOL == symbol]
         parts = runs(g, days)
         result["series"][symbol] = record = {
@@ -165,7 +220,13 @@ def main(root, folder):
                     record["models"][key] = {"error": "insufficient_history"}
                     continue
                 try:
-                    stats = train(part, h, folder, key)
+                    stats = train(part, h, folder, key, challenger=transfer)
+                    if transfer:
+                        control = train(part, h, folder, key + "-control")
+                        if stats["dates"] != control["dates"]:
+                            raise ValueError("Unpaired splits")
+                        stats["control"] = control
+                        stats["ties"] = int((part.CLOSE_RAW.diff(h) == 0).sum())
                     stats["events"] = int(
                         (
                             (actions.SYMBOL == symbol)
@@ -181,4 +242,8 @@ def main(root, folder):
 
 
 if __name__ == "__main__":
-    main(Path("/kaggle/input"), Path("/kaggle/working"))
+    main(
+        Path("/kaggle/input"),
+        Path("/kaggle/working"),
+        transfer=os.getenv("TRANSFER_STUDY") == "true",
+    )

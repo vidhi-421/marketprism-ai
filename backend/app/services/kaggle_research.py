@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from app.services import conformal as cf
-from app.services.ensemble import validation_vote
+from app.services.ensemble import soft_vote_ensemble, validation_vote
 from app.services.history_pipeline import validate_calendar
 from app.services.quality import valid_isin
 from app.services.quant import (
@@ -255,7 +255,20 @@ def inner_logistic_search(x, y, train, h):
 
 
 def diagnostics(
-    report, z, y, probs, expected, train, cal, test, h, *, width, raw_x, names
+    report,
+    z,
+    y,
+    probs,
+    expected,
+    train,
+    cal,
+    test,
+    h,
+    *,
+    width,
+    raw_x,
+    names,
+    shrink=False,
 ):
     from sklearn.linear_model import QuantileRegressor
 
@@ -267,6 +280,14 @@ def diagnostics(
     a, b = report["split_bounds"]["validation"]
     members = {k: p for k, p in probs.items() if k not in BASE}
     vote, weights = validation_vote(members, y > 0, slice(a, b + 1))
+    if shrink:
+        # Shrink unstable validation weights towards uniform for overlapping labels.
+        mass = sum(weights.values())
+        trust = (b - a + 1) / (b - a + 1 + 30 * h)
+        weights = {
+            k: trust * v / mass + (1 - trust) / len(weights) for k, v in weights.items()
+        }
+        vote = soft_vote_ensemble(members, weights)
     report["ensemble_weights"] = {
         k: v / sum(weights.values()) for k, v in weights.items()
     }

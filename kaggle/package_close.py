@@ -6,11 +6,12 @@ from pathlib import Path
 from app.workers.kaggle_job import FLAGS, approved, package_sources
 
 
-def bundle():
+def bundle(*, transfer=False):
     if not approved():
         raise PermissionError("REAL_TRAINING_BLOCKED")
     folder = Path(__file__).parent
     approvals = {flag: os.environ[flag] for flag in FLAGS}
+    approvals["TRANSFER_STUDY"] = "true" if transfer else "false"
     screen = (folder / "session_screen.py").read_text(encoding="utf8")
     return (
         package_sources()
