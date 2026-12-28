@@ -14,6 +14,8 @@ VERSION = "demo-persistence-v3"
 def allowed_origins():
     production = getenv("APP_ENV", "development") != "development"
     default = "" if production else "http://localhost:3000,http://127.0.0.1:3000"
+    if getenv("RENDER_EXTERNAL_HOSTNAME") == "marketprism-ai.onrender.com":
+        default = "https://marketprism-ai-frontend.vercel.app"
     origins = []
     for value in getenv("CORS_ORIGINS", default).split(","):
         origin = value.strip()

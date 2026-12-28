@@ -387,6 +387,11 @@ test("static hosting uses the built desk and private same-origin API", async () 
     assert.equal(config.rewrites[0].source, "/v1/:path*");
     assert.equal(config.rewrites[0].destination, "https://marketprism-ai.onrender.com/v1/:path*");
     assert.match(config.headers[0].headers[0].value, /no-store/);
+    for (const path of ["/health", "/ready"]) {
+      assert.equal(config.rewrites.find(r => r.source === path)?.destination,
+        "https://marketprism-ai.onrender.com" + path);
+      assert.match(config.headers.find(r => r.source === path)?.headers[0].value, /no-store/);
+    }
   }
 });
 

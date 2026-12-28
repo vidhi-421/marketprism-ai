@@ -396,3 +396,15 @@ def test_limits():
 
 def test_hooks_disabled():
     assert client.post("/v1/hooks/news-event").status_code == 503
+
+
+def test_render_origin_is_service_specific(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "marketprism-ai.onrender.com")
+    assert allowed_origins() == ["https://marketprism-ai-frontend.vercel.app"]
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "other.onrender.com")
+    assert allowed_origins() == []
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "marketprism-ai.onrender.com")
+    monkeypatch.setenv("CORS_ORIGINS", "")
+    assert allowed_origins() == []

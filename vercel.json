@@ -6,11 +6,37 @@
     {
       "source": "/v1/:path*",
       "destination": "https://marketprism-ai.onrender.com/v1/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://marketprism-ai.onrender.com/health"
+    },
+    {
+      "source": "/ready",
+      "destination": "https://marketprism-ai.onrender.com/ready"
     }
   ],
   "headers": [
     {
       "source": "/v1/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/health",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/ready",
       "headers": [
         {
           "key": "Cache-Control",
