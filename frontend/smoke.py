@@ -14,6 +14,8 @@ def respond(route):
     if url.hostname != "desk.test":
         return route.abort()
     path = url.path
+    if path == "/fixture-policy.js":
+        return route.fulfill(content_type="text/javascript",body="export const fixtureMode = true;")
     if not path.startswith("/v1/"):
         return route.fulfill(path=root / (path[1:] or "index.html"))
     if path == "/v1/chat/research":

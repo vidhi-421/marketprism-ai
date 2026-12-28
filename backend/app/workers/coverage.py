@@ -52,6 +52,11 @@ def replace_master(db, venue, items, as_of, source, *, received=None):
     db.execute("delete from marketprism_coverage.listings where exchange=%s", (venue,))
     received = received or datetime.now(UTC)
     with db.cursor() as cur:
+        # Keep the watchlist FK valid without granting the API master write access.
+        cur.executemany(
+            "insert into marketprism.securities(isin,name,sector,status) values(%s,%s,%s,'HISTORICAL') on conflict (isin) do nothing",
+            [(i.isin, i.name, i.sector) for i in listings.values()],
+        )
         cur.executemany(
             "insert into marketprism_coverage.listings values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             [

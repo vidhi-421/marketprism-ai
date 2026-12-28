@@ -69,6 +69,7 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - working-directory: backend
         env:
+          MARKETPRISM_TEST_FIXTURES: "true"
           DATABASE_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/prism_test
         run: |
           python -m app.db.store
@@ -95,7 +96,8 @@ jobs:
         run: |
           docker build -t prism-ci .
           docker compose -f ../docker-compose.yml config --quiet
-          docker run -d --name prism-check -p 127.0.0.1:8000:8000 prism-ci
+          docker run --rm prism-ci python -c 'from fastapi.testclient import TestClient; from app.main import app; c=TestClient(app); assert c.get("/health").json()["data_status"]=="UNAVAILABLE" and c.get("/ready").status_code==503 and c.get("/v1/securities").status_code==503'
+          docker run -d -e MARKETPRISM_TEST_FIXTURES=true --name prism-check -p 127.0.0.1:8000:8000 prism-ci
           trap 'docker logs prism-check; docker stop prism-check' EXIT
           curl --retry 30 --retry-all-errors --max-time 5 --retry-max-time 60 --retry-delay 1 -fsS http://127.0.0.1:8000/health
           for path in health ready v1/monitor/database v1/monitor/automation v1/reliability/status; do

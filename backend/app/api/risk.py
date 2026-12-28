@@ -6,6 +6,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Request
 
 from app.adapters import demo
+from app.adapters.provider import demo_mode
 from app.api.routes import analysis
 from app.models.bar import Exchange
 from app.services import coverage
@@ -34,7 +35,7 @@ def calculate(
         data_status="UNAVAILABLE",
     )
     data = {}
-    if isin.upper() == demo.ISIN:
+    if demo_mode() and isin.upper() == demo.ISIN:
         result.data_status = "DEMO"
         result.source = "Synthetic directory"
     else:

@@ -11,6 +11,7 @@ def isolate_replay(monkeypatch):
         "EXPLANATION_LOCAL_ENABLED",
     ):
         monkeypatch.delenv(setting, raising=False)
+    monkeypatch.setenv("MARKETPRISM_TEST_FIXTURES", "true")
     # Never write test forecasts to a developer's configured database.
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("PRIVATE_USERS", raising=False)

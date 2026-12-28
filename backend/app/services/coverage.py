@@ -56,6 +56,45 @@ def matches(item, exchange, q, sector, industry, market_cap, index, liquidity):
     return not q or any(q.strip().casefold() in v.casefold() for v in fields if v)
 
 
+def summary(request):
+    """Freshness of matched archive observations, never worker replay counts."""
+    require(request)
+    with connection() as db:
+        companies, listings, sectors, missing, stamp, received = db.execute(
+            """
+            select count(distinct l.isin),count(*),array_remove(array_agg(distinct l.sector),null),
+                   count(*) filter(where b.day is null),max(b.day), max(b.received)
+            from marketprism_coverage.listings l
+            left join lateral (select d.day,d.received from marketprism_coverage.daily d
+               where d.isin=l.isin and d.exchange=l.exchange and d.symbol=l.symbol
+               and d.day<=%s and d.received<=now() order by d.day desc limit 1) b on true
+            where l.as_of<=%s and l.received<=now()
+        """,
+            (today(), today()),
+        ).fetchone()
+    state = (
+        "UNAVAILABLE"
+        if not stamp
+        else ("STALE" if (today() - stamp).days > 3 else "HISTORICAL")
+    )
+    result = response(
+        request,
+        state,
+        "Imported exchange archive",
+        stamp,
+        received,
+        security_count=companies,
+        listing_count=listings,
+        sectors=sectors or [],
+        issue_count=missing,
+        clock=str(stamp) if stamp else "No verified observations",
+        provider_connected=False,
+        abstained=state != "HISTORICAL" or missing > 0,
+    )
+    result["status"] = state.lower()
+    return result
+
+
 def directory(request, *, isin=None, filters=(), offset=0, limit=100):
     require(request)
     with connection() as db, db.cursor(row_factory=dict_row) as cur:
@@ -65,8 +104,8 @@ def directory(request, *, isin=None, filters=(), offset=0, limit=100):
    from marketprism_coverage.listings l left join marketprism_coverage.tags t using(isin)
    left join marketprism_coverage.instruments i on i.isin=l.isin and i.exchange=l.exchange and (l.code is null or l.code=i.exchange_token)
    left join lateral (select day from marketprism_coverage.daily d
-   where d.isin=l.isin and d.exchange=l.exchange order by day desc limit 1) b on true
-   where (%s::text is null or l.isin=%s)
+   where d.isin=l.isin and d.exchange=l.exchange and d.received<=now() and d.day<=current_date order by day desc limit 1) b on true
+   where l.received<=now() and l.as_of<=current_date and (%s::text is null or l.isin=%s)
    order by l.isin,l.exchange desc""",
             (isin, isin),
         )
@@ -147,6 +186,8 @@ def market(
     request, isin, exchange, source, *, quote=False, start=None, end=None, limit=60
 ):
     require(request)
+    if source == "archive" and (end or start or today()) > today():
+        raise HTTPException(422, "Future observation")
     if start and end and start > end:
         raise HTTPException(422, "Invalid date range")
     with connection() as db:
@@ -161,7 +202,7 @@ def market(
         if source == "archive":
             rows = db.execute(
                 """select day,prices,received,symbol from marketprism_coverage.daily where isin=%s and exchange=%s
-    and day between coalesce(%s::date,'-infinity'::date) and coalesce(%s::date,current_date)
+    and received<=now() and day between coalesce(%s::date,'-infinity'::date) and coalesce(%s::date,current_date)
     order by day desc limit %s""",
                 (isin, exchange, start, end, limit),
             ).fetchall()

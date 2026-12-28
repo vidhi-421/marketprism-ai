@@ -10,7 +10,7 @@ from app.adapters.provider import demo_mode
 from app.config import DISCLAIMER, EVENT, RECEIVED, VERSION
 from app.db import store
 from app.models.bar import Exchange, Interval
-from app.schemas import Forecast, Research
+from app.schemas import Forecast
 from app.services import archive, coverage
 from app.services.explanations import annotate
 from app.services.gate import Checks, gate
@@ -29,7 +29,7 @@ def reply(request, **fields):
         source=store.SOURCE if demo else "unverified provider",
         source_timestamp=EVENT if demo else None,
         received_timestamp=RECEIVED if demo else None,
-        model_version=VERSION,
+        model_version=VERSION if demo else None,
         disclaimer=DISCLAIMER if demo else "No verified market data available.",
         **fields,
     )
@@ -43,7 +43,9 @@ def health(request: Request):
 @router.get("/ready")
 def ready(request: Request):
     database = store.health()
-    if issues():
+    if not demo_mode() and database != "connected":
+        raise HTTPException(503, "Database unavailable")
+    if demo_mode() and issues():
         raise HTTPException(503, "Incomplete demo fixtures")
     return reply(request, status="ready", database=database)
 
@@ -70,7 +72,7 @@ def securities(
     limit: int = Query(100, ge=1, le=500),
 ):
     filters = (exchange, q, sector, industry, market_cap, index, liquidity)
-    if source == "archive":
+    if source == "archive" or not demo_mode():
         return coverage.directory(request, filters=filters, limit=limit, offset=offset)
     master, _ = store.snapshot()
     items = [i for i in master.values() if coverage.matches(i, *filters)]
@@ -86,7 +88,7 @@ def securities(
 
 @router.get("/v1/securities/{security_id}")
 def security(request: Request, security_id: str, source: coverage.Directory = "demo"):
-    if source == "archive":
+    if source == "archive" or not demo_mode():
         return coverage.directory(request, isin=security_id.upper())
     return reply(request, security=lookup(security_id))
 
@@ -112,6 +114,8 @@ def candles(
     start: date | None = None,
     end: date | None = None,
 ):
+    if source == "demo" and not demo_mode():
+        source = "archive"
     if source != "demo":
         if interval != "1D":
             raise HTTPException(422, "Imported coverage supports daily bars")
@@ -152,6 +156,8 @@ def issues(snapshot=None):
 
 @router.get("/v1/reliability/status")
 def reliability(request: Request):
+    if not demo_mode():
+        return coverage.summary(request)
     failures = issues()
     return reply(
         request,
@@ -185,6 +191,8 @@ def history(isin, exchange, period, limit):
 
 @router.get("/v1/securities/{security_id}/indicators")
 def technical(request: Request, security_id: str, exchange: Exchange = "NSE"):
+    if not demo_mode():
+        return analysis(request, security_id, exchange)
     rows = history(security_id, exchange, "1D", 60)
     try:
         values = indicators(rows)
@@ -200,8 +208,8 @@ def technical(request: Request, security_id: str, exchange: Exchange = "NSE"):
     )
 
 
-@router.get("/v1/securities/{security_id}/research", response_model=Research)
-@router.get("/v1/securities/{security_id}/forecast", response_model=Research)
+@router.get("/v1/securities/{security_id}/research")
+@router.get("/v1/securities/{security_id}/forecast")
 def report(
     request: Request,
     security_id: str,
@@ -209,6 +217,18 @@ def report(
     horizon: Horizon = "1D",
     locale: Locale = "english",
 ):
+    if not demo_mode():
+        return coverage.response(
+            request,
+            "UNAVAILABLE",
+            "No legacy forecast available",
+            None,
+            None,
+            abstained=True,
+            evidence="INSUFFICIENT_EVIDENCE",
+            reason="Use the authenticated POST /v1/forecast endpoint",
+            horizon=horizon,
+        )
     return reply(
         request, **publish(security_id, exchange, horizon, locale, store.snapshot())
     )
@@ -271,6 +291,8 @@ def publish(security_id, exchange, horizon, locale, snapshot):
 
 @router.get("/v1/market/overview")
 def overview(request: Request):
+    if not demo_mode():
+        return coverage.summary(request)
     MASTER, data = store.snapshot()
     return reply(
         request,
@@ -292,7 +314,7 @@ def database_status(request: Request):
 
 @router.get("/v1/monitor/automation")
 def automation_status(request: Request):
-    if not getenv("DATABASE_URL"):
+    if not demo_mode() or not getenv("DATABASE_URL"):
         return reply(request, status="disabled", delivery_enabled=False)
     with store.connection() as db:
         row = db.execute(

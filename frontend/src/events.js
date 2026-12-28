@@ -59,7 +59,7 @@ export function renderDisclosures(container, api, isin, exchange, activeRef) {
     head.style.marginTop = "12px";
     head.append(node("h3", heading));
     const badge = node("span", "Loading", "badge");
-    badge.dataset.status = "DEMO";
+    badge.dataset.status = "UNAVAILABLE";
     head.append(badge);
     part.append(head);
     const meta = node("p", "Fetching verified disclosures…", "caption");

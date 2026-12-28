@@ -1,5 +1,7 @@
 # Paired historical evaluation
 
+The production archive checkpoint leaves these results in private research. No additional training or promotion was performed. The paired results below remain the measured evidence for the 1D, 5D and 20D comparisons. No paired 60D result qualified.
+
 Private research only. Panel v3 SHA-256 `07a0c2697774138904e0a50f0f9cb06b79d84d55510fa673d98df55bb546f659`. Paired metrics SHA-256 `98e5eab63005a230de427444aa684bfc39f7f214cb96a4cd6ab2ee1553f90cf9`. Earlier report SHA-256 `81c3d403ad1ddc56628592235cb0c62854657f4022ec803bde637fbcd786f65c`.
 
 Compared daily-purged-v3 (control) with lagged-regime-research-v1 (candidate) on identical per-series split dates and indices. All 44 paired artifacts matched their recorded digests. All recorded nonempty folds and chronological partitions had gaps exceeding the label horizon between inclusive endpoints. No retraining or artifact loading. Existing private checkpoints retain the model files and per-series reports. These checks cannot establish original publication vintages or that an analyst never saw these dates before.

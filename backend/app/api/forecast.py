@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 
 from app.adapters.exchanges import IST, identity, today
+from app.adapters.provider import demo_mode
 from app.db.store import connection
 from app.models.bar import Exchange
 from app.services.coverage import require
@@ -104,6 +105,8 @@ def render(query: ForecastRequest, row, as_of: date):
     status = report.get("data_status", "HISTORICAL")
     if status not in ("HISTORICAL", "DEMO", "RESEARCH_ONLY", "LIVE", "DELAYED"):
         return withheld(query, "unverified_status")
+    if not demo_mode() and status in ("DEMO", "RESEARCH_ONLY"):
+        return withheld(query, "unverified_source")
     if status == "LIVE":
         # An EOD row has no live entitlement. Retain the claim for diagnostics only.
         return dict(withheld(query, "unverified_source"), reported_data_status=status)

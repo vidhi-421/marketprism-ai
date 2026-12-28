@@ -92,6 +92,8 @@ def seed(db, *, directory_only=False):
 
 
 def snapshot():
+    if not demo_mode():
+        raise HTTPException(503, "No eligible replay")
     if target() == "memory":
         return MASTER, bars
     with connection() as db:
@@ -152,6 +154,10 @@ def record(isin, exchange, horizon, decision, payload):
 
 
 def metrics(horizon):
+    if not demo_mode():
+        return dict(
+            sample_size=0, accuracy=None, abstained=True, reason="INSUFFICIENT_EVIDENCE"
+        )
     result = dict(
         sample_size=0, accuracy=None, abstained=True, reason="No evaluated outcomes"
     )

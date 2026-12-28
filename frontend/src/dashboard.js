@@ -385,7 +385,7 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
     el("price").textContent = "—";
     el("instrument").textContent = "Select a listing";
     setBadge(el("priceSource"), "UNAVAILABLE", "Unavailable");
-    setBadge(el("feed"), "DEMO", "Loading");
+    setBadge(el("feed"), "UNAVAILABLE", "Loading");
     el("subtitle").textContent = "Indian equities · Research dashboard";
     el("heatNote").textContent = "Close-to-close change";
   }
@@ -445,7 +445,7 @@ export function Dashboard(api, choose, onHorizonChange = (_horizon) => {}) {
       .join(" · ");
     el("price").textContent = "—";
     el("change").textContent = "";
-    setBadge(el("priceSource"), "DEMO", "Loading");
+    setBadge(el("priceSource"), "UNAVAILABLE", "Loading");
     el("chartStamp").textContent = "";
     const d = await fetchBars(item, date);
     if (id !== active) return;

@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.adapters import nse_chat as nse
 from app.adapters.demo import MASTER
+from app.adapters.provider import demo_mode
 from app.api import desk_chat, private
 from app.config import EVENT
 from app.db.store import connection
@@ -60,6 +61,8 @@ async def research(request: Request, item: Question):
     enabled = getenv("RESEARCH_CHAT_MODE", "demo").lower() == "nse"
     status = "NSE_DELAYED" if enabled else "DEMO"
     source = "NSE MCP" if enabled else "local synthetic directory"
+    if not enabled and not demo_mode():
+        status, source = "UNAVAILABLE", "Research archive"
     stamp = tool = received = None
     reason = None
     code = 200
@@ -132,6 +135,8 @@ async def research(request: Request, item: Question):
             answer = desk_chat.abstention(reason, hi, answer, extra)
         elif re.search(r"\b(simple|samjhao|explain)\b", q, re.I):
             answer = desk_chat.simplify(extra, hi, answer)
+    elif not enabled and not demo_mode():
+        reason = "archive_context_required"
     elif not enabled:
         if not symbol and re.search("overview|market summary|bazaar|bazar", q, re.I):
             stamp = EVENT

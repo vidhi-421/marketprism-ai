@@ -1,5 +1,13 @@
 # MarketPrism verification matrix
 
+## Production archive checkpoint
+
+The pending production build excludes replay by default. The browser fixture mode is supplied only by the intercepted test harness. Archive search, charts and indicators use imported records, and legacy forecast requests abstain when no verified release exists. The authenticated forecast endpoint remains the source for qualified releases.
+
+The last hosted archive inventory contained zero listings, daily records and sessions. Its cutoff is unavailable. The private Kaggle study remains research-only and has no approved releases. Serving rights and publication vintages require independent verification before importing data for deployment. See [model evaluation](MODEL_EVALUATION.md).
+
+Render persistence and Adaption activation remain unverified after deployment. The existing credit ledger and 1/10/100 limits are documented in [deployment](DEPLOYMENT.md). Upstox remains deferred. Automation is inactive. Prior verification scores below describe the earlier checkpoint.
+
 **13 of 16 checks passed, two partial, one blocked.** The runtime verification after 7f556ff passed 445 backend tests locally with 11 database-dependent skips. A further targeted deployment and limit check including the new Render startup guard passed 15 tests with one database skip. Ruff, formatting and all 12 inactive workflow checks passed. The prior local rehearsal covered 25 frontend tests, the production build, three intercepted browser widths and recovery. See the commit's Actions results for the disposable PostgreSQL run.
 
 These are 16 equally weighted engineering checks for this review. Only PASS counts toward the percentage. A blocked external dependency contributes zero even when intentionally disabled. This is a checklist score, independent of predictive accuracy or approval to launch.

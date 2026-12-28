@@ -85,7 +85,7 @@ export function SystemPanel(host, badge, api) {
       for (const [slug, title, mode] of workflows) {
         const item = node("div", "", "workflow-item");
         const state = node("span", "INACTIVE", "badge plain");
-        state.dataset.status = "DEMO";
+        state.dataset.status = "UNAVAILABLE";
         const top = node("div", "", "heading");
         top.append(node("strong", title), state);
         item.append(top, node("small", "/v1/hooks/" + slug), node("small", mode));
@@ -109,7 +109,7 @@ export function SystemPanel(host, badge, api) {
       ]) {
         const item = node("div", "", "workflow-item");
         const state = node("span", "BLUEPRINT", "badge plain");
-        state.dataset.status = "DEMO";
+        state.dataset.status = "UNAVAILABLE";
         const top = node("div", "", "heading");
         top.append(node("strong", title), state);
         item.append(top, node("small", slug + ".json"), node("small", mode));

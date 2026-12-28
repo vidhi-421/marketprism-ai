@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.adapters.exchanges import IST, identity
+from app.adapters.provider import demo_mode
 from app.api.routes import history, reply
 from app.db.store import connection
 from app.models.bar import Exchange
@@ -31,7 +32,7 @@ class TargetArrivalRequest(BaseModel, extra="forbid", allow_inf_nan=False):
 
 
 def _load_bars(request: Request, isin: str, exchange: Exchange, source: str):
-    if source == "demo":
+    if source == "demo" and demo_mode():
         bars = history(isin, exchange, "1D", 60)
         last = bars[-1] if bars else None
         if last is None:
@@ -121,7 +122,7 @@ def forecast_card(
     horizon: CardHorizon = "1D",
     source: Literal["demo", "archive"] = "demo",
 ):
-    if source == "demo":
+    if source == "demo" and demo_mode():
         bars = history(security_id, exchange, "1D", 60)
         last = bars[-1] if bars else None
         if last is None:

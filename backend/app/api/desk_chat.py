@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.adapters import demo
 from app.adapters.exchanges import IST
+from app.adapters.provider import demo_mode
 from app.api import desk, forecast, intelligence, routes
 from app.api.analyzer import pulse as desk_pulse
 from app.db.store import connection
@@ -270,7 +271,11 @@ def resolve(
         return None
     if intent == "help" or not symbol:
         return "select_symbol_and_question"
-    if symbol in (demo.ISIN, demo.MASTER[demo.ISIN]["listings"][venue]) and not as_of:
+    if (
+        demo_mode()
+        and symbol in (demo.ISIN, demo.MASTER[demo.ISIN]["listings"][venue])
+        and not as_of
+    ):
         data = routes.technical(request, demo.ISIN, venue)
         cite(data)
         if data["data_status"] != "DEMO" or intent != "trend":
@@ -616,8 +621,8 @@ def abstention(reason, hi, answer, extra):
             "Is date par listing verify nahi hui. Symbol aur exchange check karein.",
         ),
         "private_access_required": (
-            "Sign in to check the research archive. DEMO cannot verify this.",
-            "Archive ke liye sign in karein. DEMO se verify nahi ho sakta.",
+            "Sign in to check the research archive.",
+            "Archive ke liye sign in karein.",
         ),
         "select_symbol_and_question": (
             "Select a stock and ask about its trend, risk, news or forecast.",

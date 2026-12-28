@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, StrictBool
 
+from app.adapters.provider import demo_mode
 from app.api.routes import lookup, reply
 from app.db.store import connection
 
@@ -74,7 +75,8 @@ def identify(request):
     if path in ("/health", "/ready"):
         return
     if not (
-        getenv("PRIVATE_USERS")
+        not demo_mode()
+        or getenv("PRIVATE_USERS")
         or getenv("APP_ENV", "development") != "development"
         or path.startswith(("/v1/private", "/v1/hooks"))
         or (path.startswith("/v1/notifications") and not path.endswith("/webhook/mock"))
@@ -117,12 +119,17 @@ class Consent(BaseModel, extra="forbid"):
 def watchlist(request: Request):
     with connection() as db:
         uid = audit(db, request, "watchlist.read")
+        query = (
+            "select isin from marketprism.watchlists where user_id=%s order by isin"
+            if demo_mode()
+            else """select distinct w.isin from marketprism.watchlists w join marketprism_coverage.listings l using(isin) where w.user_id=%s and l.received<=now() and l.as_of<=current_date order by w.isin"""
+        )
         return reply(
             request,
             items=[
                 r[0]
                 for r in db.execute(
-                    "select isin from marketprism.watchlists where user_id=%s order by isin",
+                    query,
                     (uid,),
                 )
             ],
@@ -132,10 +139,19 @@ def watchlist(request: Request):
 @router.put("/watchlist/{isin}")
 @router.delete("/watchlist/{isin}")
 def change(request: Request, isin: str):
-    lookup(isin)
+    if demo_mode():
+        lookup(isin)
     with connection() as db:
         uid = audit(db, request, "watchlist." + request.method)
         if request.method == "PUT":
+            if (
+                not demo_mode()
+                and not db.execute(
+                    "select 1 from marketprism_coverage.listings where isin=%s and received<=now() and as_of<=current_date",
+                    (isin,),
+                ).fetchone()
+            ):
+                raise HTTPException(404, "No verified listing")
             db.execute(
                 "insert into marketprism.watchlists values(%s,%s) on conflict do nothing",
                 (uid, isin),

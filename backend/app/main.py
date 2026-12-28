@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from time import monotonic
 from uuid import uuid4
 
@@ -47,10 +48,16 @@ async def identify(request, call_next):
     start = monotonic()
     request.state.id = str(uuid4())
     try:
-        if request.url.path != "/health":
+        if request.url.path != "/health" and (
+            demo_mode()
+            or os.getenv("MARKET_DATA_PROVIDER", "").strip().lower()
+            not in ("", "archive", "demo")
+        ):
             configured()
         if request.method != "OPTIONS":
             private.identify(request)
+            if not demo_mode() and request.query_params.get("source") == "demo":
+                raise HTTPException(422, "Only verified sources are available")
         response = await call_next(request)
     except HTTPException as exc:
         response = await error(request, exc)

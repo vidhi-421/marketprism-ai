@@ -1,3 +1,4 @@
+import { fixtureMode } from "./fixture-policy.js";
 import { renderAnalyzer } from "./analyzer.js";
 import { researchChat } from "./chat.js";
 import { noteText, label, pct, query, forecastRows, explain, setBadge } from "./model.js";
@@ -92,9 +93,12 @@ async function api(path, body, method = undefined) {
     redirect: "error",
     signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok && path.startsWith("chat/research") && [403, 503, 504].includes(res.status)) return res.json();
-  if (!res.ok) throw Error("Unavailable · HTTP " + res.status);
-  return res.json();
+  if (!res.ok && !(path.startsWith("chat/research") && [403, 503, 504].includes(res.status)))
+    throw Error("Unavailable · HTTP " + res.status);
+  const data = await res.json();
+  if (!fixtureMode && /"(?:data_status|source_status|status)"\s*:\s*"DEMO"|INDEMO000001/i.test(JSON.stringify(data)))
+    throw Error("Unverified source");
+  return data;
 }
 function add(parent, tag, text) {
   const node = document.createElement(tag);
@@ -211,6 +215,11 @@ async function load(reset = true) {
   button("prev").disabled = button("next").disabled = true;
   el("rank").setAttribute("aria-pressed", String(ranked));
   el("all").setAttribute("aria-pressed", String(!ranked));
+  if (!token && !fixtureMode) {
+    setBadge(el("feed"), "UNAVAILABLE");
+    el("status").textContent = "Connect to access verified historical research.";
+    return;
+  }
   if (!token && ranked) {
     setBadge(el("feed"), "DEMO");
     el("status").textContent =

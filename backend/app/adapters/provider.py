@@ -140,7 +140,13 @@ class Replay:
 
 
 def demo_mode():
-    return getenv("MARKET_DATA_PROVIDER", "").strip().lower() in ("", "demo")
+    return (
+        getenv("MARKETPRISM_TEST_FIXTURES") == "true"
+        and getenv("APP_ENV", "development") == "development"
+        and not getenv("RENDER_EXTERNAL_HOSTNAME")
+        and not getenv("SUPABASE_URL")
+        and getenv("MARKET_DATA_PROVIDER", "").strip().lower() in ("", "demo")
+    )
 
 
 def configured() -> Provider:
